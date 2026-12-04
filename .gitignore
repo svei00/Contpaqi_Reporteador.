@@ -10,6 +10,9 @@ config.json
 # profiles.json es el nuevo modelo de perfiles (metadatos no secretos);
 # aun así es local por máquina y no debe subirse.
 profiles.json
+# logos/ guarda la copia del logo de cada empresa (junto a profiles.json); es
+# material del cliente y local por máquina.
+logos/
 # Variables de entorno, por si se llegan a introducir.
 .env
 .env.*
@@ -47,3 +50,8 @@ ENV/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# --- Material de referencia local (exportaciones de ContpaqI con PII) ---
+# resources/ guarda ejemplos como "Lista de raya.xls" que se usan solo como
+# referencia de formato; contienen nombres, RFC, CURP y NSS reales.
+resources/

@@ -27,6 +27,37 @@
 > ya esté limpio de secretos. (c) Nueva **Decisión 6** (Sección 3) + **Fase 6.5**
 > (Sección 9): versionado SemVer, entrega de actualizaciones y licencia —
 > documentado pero **NO se implementa** hasta vender la primera licencia externa.
+>
+> **Revisión 4 (2026-12-03, Opus):** iteración adelantada a petición de Svei —
+> **Lista de raya horizontal, ISN mensual, Validación de datos, NSS con/sin
+> guiones, login con memoria del último acceso + keyring** — especificada en
+> `docs/espec-iteracion-lista-raya.md`. Toma piezas de las Fases 1, 2 y 3 sin
+> esperar la Fase 4 (PySide6). Introduce la **Decisión 7**: las carpetas que son
+> paquetes Python van en **snake_case** (`acceso_datos/`, `reportes/`…), porque
+> Python no puede importar un paquete con guion; esto corrige la Sección 5. Las
+> carpetas que no son código siguen en kebab-case. Se agregó `resources/` al
+> `.gitignore` (exportaciones de ContpaqI de referencia, con PII).
+>
+> **Revisión 5 (2026-12-03):** iteración 2 (`docs/espec-iteracion-2-reportes-y-logo.md`).
+> **Nuevo:** ISN al 3 % (suma de varios conceptos ISN), logo por empresa en todos los
+> reportes (`config/logos.py`, `exportacion/encabezado_reporte.py`), cobertura de periodos
+> (un periodo / rango / mes / ejercicio a la fecha) y 6 reportes (dispersión bancaria con
+> CSV, comparativo, acumulado, altas y bajas, obligaciones patronales, provisión de
+> aguinaldo y vacaciones), **todos con tarjeta y filtros en la GUI**. La GUI agrega un
+> reporte con una línea en `PANELES_DE_FILTROS` (instrucciones al inicio de
+> `contpaqi_exporter.py`); el selector son 10 tarjetas compactas en 3 columnas (descripción
+> en tooltip y en una línea debajo). `_export_done` lista `archivos_adicionales` (CSV) y
+> ofrece abrir la carpeta. El título del encabezado se acomoda según el ancho real del logo
+> (`acomodar_encabezados_del_libro(libro)` antes de `libro.save`). `run.bat` comprueba
+> Python y las librerías (ofrece `pip install -r requirements.txt`).
+> **Pendientes:** (1) layouts fijos por banco (TXT) — solo existe el CSV "genérico";
+> falta el formato oficial del banco de Svei. (2) Columnas sin verificar contra una BD real
+> (se resuelven por candidatos + `EsquemaIncompletoError`; correr
+> `python -m herramientas.diagnostico_esquema`): datos bancarios (banco/cuenta/CLABE y
+> catálogo de bancos), fechas de alta/baja/reingreso, conceptos de obligaciones (tipo `O`) y
+> el criterio "mes asignado por ContpaqI". (3) La provisión es estimación (no sustituye a
+> ContpaqI). (4) La prueba de humo de la GUI vive fuera del repo (scratchpad); las pruebas
+> `tests/test_nombres_sugeridos_gui.py` cubren patrones de nombre y `run.bat`.
 
 ---
 
