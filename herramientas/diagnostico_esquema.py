@@ -94,6 +94,21 @@ def describir_ultimos_periodos(conexion, esquema: EsquemaNominas) -> list[str]:
     return lineas + ["\t".join(str(v) for v in fila) for fila in _consultar_si_se_puede(conexion, sql)]
 
 
+def describir_catalogo_de_bancos(conexion, esquema: EsquemaNominas) -> list[str]:
+    """Volcado del catálogo de bancos (si existe) para saber cómo se llaman sus columnas.
+
+    La dispersión bancaria resuelve el nombre del banco con esta tabla cuando el empleado guarda
+    el banco como número. Un catálogo de bancos (nombre y clave) no es información personal.
+    """
+    lineas = _seccion("Catálogo de bancos (para la dispersión bancaria)")
+    if esquema.tabla_opcional("bancos") is None:
+        return lineas + ["(sin tabla de bancos: la dispersión mostrará el valor guardado en el empleado)"]
+    cursor = conexion.cursor()
+    cursor.execute(f"SELECT TOP 60 * FROM {esquema.sql_tabla('bancos')}")
+    lineas.append("	".join(columna[0] for columna in cursor.description))
+    return lineas + ["	".join(str(valor) for valor in fila) for fila in cursor.fetchall()]
+
+
 def construir_reporte_de_diagnostico(conexion) -> str:
     esquema = EsquemaNominas.descubrir(conexion)
     lineas = ["Diagnóstico de esquema de ContpaqI Nóminas (sin datos personales)"]
@@ -101,7 +116,8 @@ def construir_reporte_de_diagnostico(conexion) -> str:
                     describir_columnas_de_tablas_clave(conexion, esquema),
                     describir_conceptos(conexion, esquema),
                     describir_tipos_de_periodo(conexion, esquema),
-                    describir_ultimos_periodos(conexion, esquema)):
+                    describir_ultimos_periodos(conexion, esquema),
+                    describir_catalogo_de_bancos(conexion, esquema)):
         lineas += seccion
     return "\n".join(lineas) + "\n"
 

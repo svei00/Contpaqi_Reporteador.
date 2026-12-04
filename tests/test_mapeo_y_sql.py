@@ -142,7 +142,18 @@ def test_limites_del_mes():
 
 
 def test_registro_de_reportes():
-    assert [r.id for r in CATALOGO_REPORTES] == ["trabajadores", "lista_de_raya", "isn_mensual", "validacion_datos"]
+    assert [r.id for r in CATALOGO_REPORTES] == [
+        "trabajadores", "lista_de_raya", "isn_mensual", "validacion_datos",
+        "dispersion_bancaria", "comparativo_periodos", "acumulado_conceptos", "altas_bajas",
+        "obligaciones_patronales", "provision_aguinaldo_vacaciones"]
+    # Paneles que la GUI debe pintar para los 6 reportes de la iteración 2 (ver el comentario de registro.py).
+    paneles = {r.id: r.filtros_usados for r in CATALOGO_REPORTES}
+    assert paneles["dispersion_bancaria"] == ("cobertura", "departamentos", "dispersion")
+    assert paneles["comparativo_periodos"] == ("comparativo", "departamentos")
+    assert "acumulado" in paneles["acumulado_conceptos"] and "cobertura" in paneles["acumulado_conceptos"]
+    assert paneles["altas_bajas"] == ("fechas", "departamentos")
+    assert paneles["obligaciones_patronales"] == ("cobertura", "departamentos")
+    assert paneles["provision_aguinaldo_vacaciones"] == ("provision", "departamentos")
     for reporte in CATALOGO_REPORTES:
         assert callable(reporte.obtener_generador())
     with pytest.raises(KeyError):

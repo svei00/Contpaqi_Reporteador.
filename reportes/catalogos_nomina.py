@@ -112,11 +112,16 @@ def listar_periodos(datos: DatosConexion, base_de_datos: str, id_tipo_periodo: i
     """Periodos del tipo y año, por número. Columnas: IdPeriodo, IdTipoPeriodo, Numero,
     Ejercicio, Mes, FechaInicio, FechaFin, Etiqueta."""
     with _conexion_con_esquema(datos, base_de_datos) as (conexion, esquema):
-        sql = (f"SELECT {_columnas_select_de_periodos(esquema)} FROM {esquema.sql_tabla('periodos')} P "
-               f"WHERE {esquema.sql_columna('periodos', 'id_tipo_periodo', 'P')} = ? "
-               f"AND {esquema.sql_columna('periodos', 'ejercicio', 'P')} = ? "
-               f"ORDER BY {esquema.sql_columna('periodos', 'numero', 'P')}")
-        return normalizar_periodos(ejecutar_consulta(conexion, sql, [id_tipo_periodo, ejercicio]))
+        return consultar_periodos(conexion, esquema, id_tipo_periodo, ejercicio)
+
+
+def consultar_periodos(conexion, esquema: EsquemaNominas, id_tipo_periodo: int, ejercicio: int) -> pd.DataFrame:
+    """Lo mismo que listar_periodos pero con una conexión ya abierta (la usan los generadores)."""
+    sql = (f"SELECT {_columnas_select_de_periodos(esquema)} FROM {esquema.sql_tabla('periodos')} P "
+           f"WHERE {esquema.sql_columna('periodos', 'id_tipo_periodo', 'P')} = ? "
+           f"AND {esquema.sql_columna('periodos', 'ejercicio', 'P')} = ? "
+           f"ORDER BY {esquema.sql_columna('periodos', 'numero', 'P')}")
+    return normalizar_periodos(ejecutar_consulta(conexion, sql, [id_tipo_periodo, ejercicio]))
 
 
 def periodo_sugerido(periodos: pd.DataFrame, hoy: datetime.date | None = None) -> int | None:

@@ -56,4 +56,5 @@ def test_observaciones_una_fila_por_problema(tmp_path):
     assert construir_libro_validacion(obs, str(ruta)) == 2
     from openpyxl import load_workbook
     hoja = load_workbook(ruta)["Validación"]
-    assert hoja["B6"].value == "Empleados con observaciones:" and hoja["C6"].value == 2
+    # Tabla desde la fila 6: encabezado 6, 3 observaciones (7-9), total 2 filas abajo (11).
+    assert hoja["B11"].value == "Empleados con observaciones:" and hoja["C11"].value == 2

@@ -13,13 +13,26 @@ import threading
 import re
 import datetime
 import os
+from dataclasses import dataclass
 
-from config import perfiles, credenciales
+from config import perfiles, credenciales, logos
 from acceso_datos.conexion import DatosConexion, detect_sql_servers, get_installed_sql_drivers, probar_conexion
 from acceso_datos.introspeccion import TIPO_NOMINAS, listar_bases_de_datos
 from mapeo_esquema.mapeo_columnas import EsquemaIncompletoError
 from reportes import catalogos_nomina
 from reportes.catalogos_nomina import NOMBRES_MESES
+from reportes.datasets.cobertura import (
+    COBERTURA_EJERCICIO, COBERTURA_MES, COBERTURA_RANGO, COBERTURA_UN_PERIODO, etiqueta_de_archivo_de_mes,
+    resolver_cobertura_en_periodos)
+from reportes.datasets.contexto_de_generacion import CoberturaResuelta
+from reportes.datasets.fechas_laborales import convertir_a_fecha
+from reportes.dispersion.layouts_banco import listar_bancos_disponibles
+from reportes.predefinidos.acumulado_conceptos import VER_POR_CONCEPTO, VER_POR_TRABAJADOR
+from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS, rango_del_mes_anterior
+from reportes.predefinidos.comparativo_periodos import UMBRAL_POR_OMISION_PORCENTAJE
+from reportes.predefinidos.dispersion_bancaria import LONGITUD_MAXIMA_CONCEPTO_POR_OMISION, concepto_de_pago_por_omision
+from reportes.predefinidos.provision_aguinaldo_vacaciones import (
+    DIAS_DE_AGUINALDO_POR_OMISION, PORCENTAJE_PRIMA_POR_OMISION)
 from reportes.registro import CATALOGO_REPORTES, obtener_reporte
 
 # Los silenciadores de advertencias de pandas (SQLAlchemy/DBAPI2), la lista de drivers
@@ -65,6 +78,48 @@ OPCIONES_DE_AGRUPACION = {
     "Tipo de contrato": "tipo_contrato",
     "Sin agrupar": "ninguno",
 }
+# Cobertura de periodos (panel "cobertura"): valor del generador -> texto del botón de opción.
+# "Ejercicio a la fecha" solo se ofrece a los reportes que declaran la bandera "cobertura_ejercicio".
+OPCIONES_DE_COBERTURA = [
+    (COBERTURA_UN_PERIODO, "Un periodo"),
+    (COBERTURA_RANGO, "Rango de periodos"),
+    (COBERTURA_MES, "Mes completo"),
+    (COBERTURA_EJERCICIO, "Ejercicio a la fecha"),
+]
+# Salida de los reportes con varios periodos: valor del generador -> texto del botón de opción.
+OPCIONES_DE_SALIDA = [
+    ("concentrado", "Concentrado (una fila por trabajador, importes sumados)"),
+    ("por_periodo", "Un bloque (hoja) por periodo"),
+]
+# Texto de la etiqueta del combo de periodo según la cobertura elegida.
+ETIQUETA_DEL_PERIODO_SEGUN_COBERTURA = {
+    COBERTURA_UN_PERIODO: "Periodo:",
+    COBERTURA_RANGO: "Desde el periodo:",
+    COBERTURA_EJERCICIO: "Hasta el periodo:",
+}
+# Tasa ISN con la que arranca el campo (Jalisco). Se recuerda por empresa.
+TASA_ISN_INICIAL = "3"
+# Panel "acumulado": valor del generador -> texto del botón de opción.
+OPCIONES_DE_VER_POR = [
+    (VER_POR_CONCEPTO, "Por concepto (una fila por concepto, subtotal por departamento)"),
+    (VER_POR_TRABAJADOR, "Por trabajador (una columna por concepto)"),
+]
+# Panel "fechas" (altas y bajas): valor del generador -> texto del botón de opción.
+OPCIONES_DE_TIPO_MOVIMIENTO = [
+    (TIPO_AMBAS, "Altas y bajas"),
+    (TIPO_ALTAS, "Solo altas"),
+    (TIPO_BAJAS, "Solo bajas"),
+]
+# Panel "dispersion": nombre interno del layout (reportes/dispersion/layouts_banco.py) -> texto del combo.
+# Un banco nuevo solo necesita su línea en LAYOUTS_DE_BANCO; si aquí no tiene nombre bonito se muestra su clave.
+NOMBRES_DE_BANCO_EN_PANTALLA = {"generico": "Genérico (CSV para banca electrónica)"}
+# Las fechas se teclean como se acostumbra en México (DD/MM/AAAA); en el nombre del archivo van con guiones.
+FORMATO_DE_FECHA_EN_PANTALLA = "%d/%m/%Y"
+FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO = "%d-%m-%Y"
+# Con 10 reportes, dos columnas de tarjetas con descripción ocupaban media pantalla: ahora son tarjetas
+# compactas (solo el nombre, la descripción sale en una línea debajo y al pasar el mouse).
+COLUMNAS_DE_TARJETAS_DE_REPORTE = 3
+
 # Criterios de asignación de periodos al mes (ISN): texto visible -> valor del generador.
 CRITERIOS_ISN = [
     ("fecha_fin", "Fecha fin del periodo dentro del mes"),
@@ -73,11 +128,90 @@ CRITERIOS_ISN = [
 ]
 # Cómo se reconoce un nombre de archivo que la propia aplicación sugirió (y que por
 # tanto se puede reemplazar sin pisar un nombre que el usuario personalizó).
+# Un reporte nuevo agrega aquí SU patrón (junto con su línea en _nombres_sugeridos_por_reporte).
 PATRONES_DE_NOMBRE_SUGERIDO = [
     r"^(Trabajadores Activos|Todos los Trabajadores) al \d{2}-\d{2}-\d{4}\.xlsx$",
-    r"^Lista de raya( .+ \d+-\d{4} \(\d{2}-\d{2} al \d{2}-\d{2}\))?\.xlsx$",
+    # Lista de raya: "Lista de raya.xlsx", "... Semanal 48-2026", "... Semanal 44-48-2026" (rango),
+    # "... Semanal Acumulado 1-48-2026", "... Semanal Noviembre 2026" (mes) y el formato anterior
+    # "... Semanal 48-2026 (28-11 al 04-12)". El tipo de periodo (Semanal...) es texto libre.
+    r"^Lista de raya( .+ (Acumulado )?\d+(-\d+)?-\d{4}( \(\d{2}-\d{2} al \d{2}-\d{2}\))?| .+ [^\W\d_]+ \d{4})?\.xlsx$",
     r"^ISN \S+ \d{4}\.xlsx$",
     r"^Validacion de datos al \d{2}-\d{2}-\d{4}\.xlsx$",
+    # Reportes de la iteración 2. Sin cobertura/fechas todavía elegidas, el nombre es solo el prefijo.
+    r"^Dispersion( .+[ -]\d{4})?\.xlsx$",                                  # "Dispersion Semanal 48-2026" / "... Noviembre 2026"
+    r"^Comparativo periodos( \d+ vs \d+ \d{4})?\.xlsx$",                  # "Comparativo periodos 47 vs 48 2026"
+    r"^Acumulado por (concepto|trabajador)( .+[ -]\d{4})?\.xlsx$",        # "Acumulado por concepto Noviembre 2026"
+    r"^(Altas y bajas|Altas|Bajas)( \d{2}-\d{2}-\d{4} al \d{2}-\d{2}-\d{4})?\.xlsx$",
+    r"^Obligaciones patronales( .+[ -]\d{4})?\.xlsx$",                    # "Obligaciones patronales Semanal Noviembre 2026"
+    r"^Provision aguinaldo y vacaciones( al \d{2}-\d{2}-\d{4})?\.xlsx$",
+]
+
+# ══════════════════════════════════════════════════════════════════════
+# TABLA DE PANELES DE FILTROS  —  LÉEME ANTES DE AGREGAR UN REPORTE NUEVO
+# ══════════════════════════════════════════════════════════════════════
+# El paso 4 de la ventana muestra, debajo de las tarjetas de reportes, los paneles de filtros
+# que el reporte elegido pide en su `filtros_usados` (reportes/registro.py). Cada panel es una
+# fila de la tabla PANELES_DE_FILTROS de abajo; la lógica de la ventana (mostrar/ocultar,
+# armar `opciones`, recordar y restaurar la memoria por empresa) recorre la tabla y NO sabe
+# nada de reportes concretos. Por eso, para agregar un reporte con filtros propios:
+#
+#   1. En reportes/registro.py: agrega el ReporteDisponible con `filtros_usados` que incluya
+#      la CLAVE de su panel. Si usa un panel que ya existe, ahí termina el trabajo de la tabla:
+#        "solo_activos" ..... tarjetas Solo activos / Todos (trabajadores)
+#        "cobertura" ........ un periodo / rango / mes completo (lista de raya, dispersión...)
+#          + bandera "cobertura_ejercicio" -> ofrece además "Ejercicio a la fecha"
+#          + bandera "cobertura_salida"    -> ofrece "Salida: concentrado / un bloque por periodo"
+#        "agrupar_por" ...... agrupar por departamento/contrato + incluir obligaciones
+#        "isn" .............. ejercicio, mes, tipos de periodo, criterio y tasa del ISN
+#        "dispersion" ....... concepto de pago, solo neto > 0, hoja de efectivo, CSV y banco/layout
+#        "comparativo" ...... tipo de periodo, ejercicio, Periodo A, Periodo B y umbral % (NO usa "cobertura")
+#        "acumulado" ........ "Ver por": concepto / trabajador (se combina con "cobertura")
+#        "fechas" ........... fecha desde / hasta (default: mes anterior) y Altas / Bajas / Ambas
+#        "provision" ........ fecha de corte (default hoy), días de aguinaldo y % de prima vacacional
+#      (las banderas y claves sin panel, como "departamentos", solo documentan qué usa el reporte).
+#   2. Si necesita un panel NUEVO, escribe en la clase App estos métodos (nombres en español):
+#        _construir_panel_<algo>(self, padre) -> tk.Frame   crea los widgets (usa
+#                                  _crear_etiqueta_de_filtro / _crear_combo_de_filtro) y devuelve el panel.
+#        _opciones_de_<algo>(self) -> dict                  lee los widgets y devuelve lo que el generador
+#                                  espera en `opciones`; si falta un dato lanza OpcionesInvalidasError("mensaje claro").
+#        _memoria_de_<algo>(self, opciones) -> dict         (opcional) qué recordar de la empresa tras exportar
+#                                  con éxito; las llaves se guardan en profiles.json (config/perfiles.py).
+#        _restaurar_memoria_de_<algo>(self, servidor, bd)   (opcional) vuelve a poner lo recordado cuando
+#                                  se cargan los catálogos de la empresa elegida.
+#      y agrega UNA línea a PANELES_DE_FILTROS con esos nombres de método (como texto). El orden
+#      de la tabla es el orden en pantalla. No hay que tocar _armar_opciones ni _mostrar_paneles.
+#   3. Nombre de archivo sugerido: agrega su línea en App._nombres_sugeridos_por_reporte y su patrón
+#      en PATRONES_DE_NOMBRE_SUGERIDO (para que un nombre que el usuario editó a mano no se pise).
+#   4. Si el reporte usa la cobertura, ya recibes en `opciones` las llaves de
+#      reportes/datasets/cobertura.py (cobertura, id_tipo_periodo, ejercicio, id_periodo,
+#      id_periodo_hasta, mes, criterio_mes, salida); pásalas a resolver_periodos_de_cobertura.
+#   `opciones` siempre trae además: ids_departamento, ruta_logo y nombre_empresa (los llena _execute).
+@dataclass(frozen=True)
+class PanelDeFiltros:
+    clave: str                               # la que aparece en `filtros_usados` del reporte
+    construir: str                           # método de App que crea el panel y devuelve su Frame
+    leer_opciones: str                       # método de App -> dict de `opciones` (puede lanzar OpcionesInvalidasError)
+    leer_memoria: str | None = None          # método de App(opciones) -> dict a recordar por empresa
+    restaurar_memoria: str | None = None     # método de App(servidor, bd) que repone lo recordado
+
+
+PANELES_DE_FILTROS = [
+    PanelDeFiltros("solo_activos", "_construir_panel_activos", "_opciones_de_trabajadores"),
+    PanelDeFiltros("cobertura", "_construir_panel_cobertura", "_opciones_de_cobertura",
+                   "_memoria_de_cobertura", "_restaurar_memoria_de_cobertura"),
+    PanelDeFiltros("comparativo", "_construir_panel_comparativo", "_opciones_de_comparativo",
+                   "_memoria_de_comparativo", "_restaurar_memoria_de_comparativo"),
+    PanelDeFiltros("acumulado", "_construir_panel_acumulado", "_opciones_de_acumulado",
+                   "_memoria_de_acumulado", "_restaurar_memoria_de_acumulado"),
+    PanelDeFiltros("dispersion", "_construir_panel_dispersion", "_opciones_de_dispersion",
+                   "_memoria_de_dispersion", "_restaurar_memoria_de_dispersion"),
+    PanelDeFiltros("agrupar_por", "_construir_panel_agrupacion", "_opciones_de_agrupacion"),
+    PanelDeFiltros("isn", "_construir_panel_isn", "_opciones_de_isn_mensual",
+                   "_memoria_de_isn", "_restaurar_memoria_de_isn"),
+    PanelDeFiltros("fechas", "_construir_panel_fechas", "_opciones_de_fechas",
+                   "_memoria_de_fechas", "_restaurar_memoria_de_fechas"),
+    PanelDeFiltros("provision", "_construir_panel_provision", "_opciones_de_provision",
+                   "_memoria_de_provision", "_restaurar_memoria_de_provision"),
 ]
 
 # ──────────────────────────────────────────────
@@ -132,7 +266,13 @@ class App:
         # Cada vez que se pide una lista que depende de otra (ejercicios, periodos, tipos
         # del mes) se numera la solicitud: si el usuario cambia el combo otra vez antes de
         # que llegue la respuesta anterior, la respuesta vieja se descarta.
-        self._numero_de_solicitud = {"ejercicios": 0, "periodos": 0, "tipos_del_mes": 0}
+        self._numero_de_solicitud = {"ejercicios": 0, "periodos": 0, "tipos_del_mes": 0,
+                                     "ejercicios_comparativo": 0, "periodos_comparativo": 0}
+        # Periodos que ofrece el panel del comparativo (tiene sus propios combos de tipo/ejercicio/periodo).
+        self._periodos_comparativo = None
+        # Último concepto de pago que la propia aplicación sugirió (dispersión): sirve para saber si el
+        # usuario lo editó (entonces no se pisa al cambiar de periodo).
+        self._concepto_pago_automatico = ""
 
         self._apply_styles()
         self._build_ui()
@@ -336,6 +476,7 @@ class App:
         tk.Checkbutton(s2, text="Mostrar tambi\u00e9n bases que no son de N\u00f3minas", variable=self._mostrar_otras_bases_var,
                        command=self._al_cambiar_filtro_de_bases, bg=C["card"], fg=C["text_dim"], activebackground=C["card"],
                        selectcolor=C["surface"], font=("Segoe UI", 8), relief="flat").grid(row=1, column=1, sticky="w")
+        self._construir_fila_de_logo(s2, fila=2)
         s2.columnconfigure(1, weight=1)
 
         # ==========================================
@@ -420,6 +561,82 @@ class App:
         self.log_box.configure(state="disabled")
 
     # ──────────────────────────────────────────────
+    # LOGO DE LA EMPRESA (paso 2)
+    # ──────────────────────────────────────────────
+    def _construir_fila_de_logo(self, padre, fila):
+        """Fila del paso 2: miniatura o nombre del logo actual y botones 'Logo...' / 'Quitar'."""
+        marco = tk.Frame(padre, bg=C["card"])
+        marco.grid(row=fila, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        tk.Label(marco, text="Logo:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9)).pack(side="left", padx=(0, 8))
+        self._logo_miniatura_label = tk.Label(marco, bg=C["card"])
+        self._logo_miniatura_label.pack(side="left")
+        self._logo_texto_label = tk.Label(marco, text="", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        self._logo_texto_label.pack(side="left", padx=(4, 8))
+        self._mk_btn(marco, "Logo...", self._elegir_logo, "secondary").pack(side="left", padx=(0, 4))
+        self._quitar_logo_btn = self._mk_btn(marco, "Quitar", self._quitar_logo, "ghost")
+        self._quitar_logo_btn.pack(side="left")
+        # Referencia a la imagen: si no se guarda, Tkinter la descarta y la miniatura desaparece.
+        self._miniatura_logo = None
+        self._actualizar_vista_del_logo()
+
+    @staticmethod
+    def _crear_miniatura_del_logo(ruta_logo):
+        """Imagen de Tkinter de ~28 px de alto; None si Pillow no puede leerla (se muestra solo el nombre)."""
+        try:
+            from PIL import Image, ImageTk
+            with Image.open(ruta_logo) as imagen:
+                imagen.thumbnail((90, 28))
+                return ImageTk.PhotoImage(imagen.copy())
+        except Exception:
+            return None
+
+    def _actualizar_vista_del_logo(self):
+        """Muestra el logo guardado de la empresa elegida (miniatura + nombre) o 'Sin logo'."""
+        if not hasattr(self, "_logo_texto_label"):
+            return
+        servidor, base_de_datos = self.server_combo.get().strip(), self._obtener_base_de_datos_elegida()
+        ruta_logo = logos.ruta_logo_de_empresa(servidor, base_de_datos) if base_de_datos else None
+        self._miniatura_logo = self._crear_miniatura_del_logo(ruta_logo) if ruta_logo else None
+        self._logo_miniatura_label.configure(image=self._miniatura_logo or "")
+        if ruta_logo:
+            self._logo_texto_label.configure(text=os.path.basename(ruta_logo), fg=C["success"])
+            self._quitar_logo_btn.configure(state="normal")
+        else:
+            texto = "Sin logo (los reportes salen sin logo)" if base_de_datos else "Elige una empresa para ponerle logo"
+            self._logo_texto_label.configure(text=texto, fg=C["text_dim"])
+            self._quitar_logo_btn.configure(state="disabled")
+
+    def _elegir_logo(self):
+        """Botón 'Logo...': elige un PNG/JPG, lo valida y guarda una copia para ESTA empresa."""
+        servidor, base_de_datos = self.server_combo.get().strip(), self._obtener_base_de_datos_elegida()
+        if not base_de_datos:
+            messagebox.showwarning("Falta la empresa", "Elige primero una empresa (Paso 2) para guardarle el logo.")
+            return
+        ruta_origen = filedialog.askopenfilename(
+            title="Elige el logo de la empresa",
+            filetypes=[("Imagen PNG o JPG", "*.png *.jpg *.jpeg"), ("Todos los archivos", "*.*")])
+        if not ruta_origen:
+            return
+        try:
+            logos.guardar_logo_de_empresa(servidor, base_de_datos, ruta_origen)
+        except logos.LogoInvalidoError as problema:
+            self._log(f"Logo no válido: {problema}", "warning")
+            messagebox.showwarning("Logo no válido", str(problema))
+            return
+        except OSError as error:
+            self._log(f"No se pudo guardar el logo: {error}", "error")
+            return
+        self._log(f"Logo guardado para esta empresa: {os.path.basename(ruta_origen)}", "success")
+        self._actualizar_vista_del_logo()
+
+    def _quitar_logo(self):
+        """Botón 'Quitar': borra la copia del logo de la empresa elegida (los reportes salen sin logo)."""
+        servidor, base_de_datos = self.server_combo.get().strip(), self._obtener_base_de_datos_elegida()
+        if base_de_datos and logos.quitar_logo_de_empresa(servidor, base_de_datos):
+            self._log("Logo quitado: los reportes de esta empresa saldrán sin logo.", "info")
+        self._actualizar_vista_del_logo()
+
+    # ──────────────────────────────────────────────
     # NOMBRE DE ARCHIVO SUGERIDO (uno por reporte)
     # ──────────────────────────────────────────────
     def _nombre_archivo_sugerido(self):
@@ -428,12 +645,20 @@ class App:
         return construir_nombre()
 
     def _nombres_sugeridos_por_reporte(self):
-        """id de reporte -> función que arma su nombre. Un reporte nuevo agrega aquí su línea."""
+        """id de reporte -> función que arma su nombre. Un reporte nuevo agrega aquí su línea
+        (y su patrón en PATRONES_DE_NOMBRE_SUGERIDO). Si usa la cobertura, su función puede apoyarse
+        en _nombre_con_cobertura("Prefijo")."""
         return {
             "trabajadores": self._nombre_sugerido_trabajadores,
             "lista_de_raya": self._nombre_sugerido_lista_de_raya,
             "isn_mensual": self._nombre_sugerido_isn_mensual,
             "validacion_datos": self._nombre_sugerido_validacion_datos,
+            "dispersion_bancaria": self._nombre_sugerido_dispersion,
+            "comparativo_periodos": self._nombre_sugerido_comparativo,
+            "acumulado_conceptos": self._nombre_sugerido_acumulado,
+            "altas_bajas": self._nombre_sugerido_altas_bajas,
+            "obligaciones_patronales": self._nombre_sugerido_obligaciones,
+            "provision_aguinaldo_vacaciones": self._nombre_sugerido_provision,
         }
 
     @staticmethod
@@ -444,15 +669,14 @@ class App:
         estado = "Trabajadores Activos" if self._filter_active else "Todos los Trabajadores"
         return f"{estado} al {self._fecha_de_hoy_para_nombre()}.xlsx"
 
+    def _nombre_con_cobertura(self, prefijo):
+        """'<prefijo> Semanal 44-48-2026.xlsx' (rango), '... Semanal Noviembre 2026.xlsx' (mes); sin cobertura completa, '<prefijo>.xlsx'."""
+        etiqueta = self._etiqueta_de_cobertura_para_archivo()
+        return f"{prefijo} {etiqueta}.xlsx" if etiqueta else f"{prefijo}.xlsx"
+
     def _nombre_sugerido_lista_de_raya(self):
-        """'Lista de raya Semanal 48-2026 (28-11 al 04-12).xlsx'; sin periodo elegido todavía, solo 'Lista de raya.xlsx'."""
-        periodo = self._periodo_elegido()
-        if periodo is None:
-            return "Lista de raya.xlsx"
-        nombre_tipo = self.periodo_tipo_combo.get().strip()
-        inicio = periodo["FechaInicio"].strftime("%d-%m")
-        fin = periodo["FechaFin"].strftime("%d-%m")
-        return f"Lista de raya {nombre_tipo} {int(periodo['Numero'])}-{int(periodo['Ejercicio'])} ({inicio} al {fin}).xlsx"
+        """'Lista de raya Semanal 48-2026.xlsx'; sin periodo elegido todavía, solo 'Lista de raya.xlsx'."""
+        return self._nombre_con_cobertura("Lista de raya")
 
     def _nombre_sugerido_isn_mensual(self):
         """'ISN Noviembre 2026.xlsx'"""
@@ -461,6 +685,51 @@ class App:
 
     def _nombre_sugerido_validacion_datos(self):
         return f"Validacion de datos al {self._fecha_de_hoy_para_nombre()}.xlsx"
+
+    def _nombre_sugerido_dispersion(self):
+        """'Dispersion Semanal 48-2026.xlsx' (el CSV de la dispersión lleva el mismo nombre con extensión .csv)."""
+        return self._nombre_con_cobertura("Dispersion")
+
+    def _nombre_sugerido_obligaciones(self):
+        """'Obligaciones patronales Semanal Noviembre 2026.xlsx'"""
+        return self._nombre_con_cobertura("Obligaciones patronales")
+
+    def _nombre_sugerido_comparativo(self):
+        """'Comparativo periodos 47 vs 48 2026.xlsx'; sin los dos periodos elegidos todavía, solo 'Comparativo periodos.xlsx'."""
+        periodo_a = self._periodo_del_combo(self.comparativo_periodo_a_combo, self._periodos_comparativo)
+        periodo_b = self._periodo_del_combo(self.comparativo_periodo_b_combo, self._periodos_comparativo)
+        ejercicio = self.comparativo_ejercicio_combo.get().strip()
+        if periodo_a is None or periodo_b is None or not ejercicio.isdigit():
+            return "Comparativo periodos.xlsx"
+        return f"Comparativo periodos {int(periodo_a['Numero'])} vs {int(periodo_b['Numero'])} {ejercicio}.xlsx"
+
+    def _nombre_sugerido_acumulado(self):
+        """'Acumulado por concepto Noviembre 2026.xlsx' (mes completo, sin el tipo de periodo) o
+        'Acumulado por trabajador Semanal 44-48-2026.xlsx' (rango o ejercicio a la fecha)."""
+        prefijo = f"Acumulado por {self._acumulado_ver_por_var.get()}"
+        ejercicio = self.periodo_ejercicio_combo.get().strip()
+        if self._cobertura_modo_var.get() == COBERTURA_MES and ejercicio.isdigit():
+            return f"{prefijo} {NOMBRES_MESES[self._mes_cobertura_elegido() - 1]} {ejercicio}.xlsx"
+        return self._nombre_con_cobertura(prefijo)
+
+    def _nombre_sugerido_altas_bajas(self):
+        """'Altas y bajas 01-11-2026 al 30-11-2026.xlsx'; con una fecha mal escrita, solo 'Altas y bajas.xlsx' (el aviso sale al generar)."""
+        prefijo = {TIPO_AMBAS: "Altas y bajas", TIPO_ALTAS: "Altas", TIPO_BAJAS: "Bajas"}[self._tipo_movimiento_var.get()]
+        try:
+            desde = convertir_a_fecha(self._fecha_desde_var.get())
+            hasta = convertir_a_fecha(self._fecha_hasta_var.get())
+        except ValueError:
+            return f"{prefijo}.xlsx"
+        formato = FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO
+        return f"{prefijo} {desde.strftime(formato)} al {hasta.strftime(formato)}.xlsx"
+
+    def _nombre_sugerido_provision(self):
+        """'Provision aguinaldo y vacaciones al 03-12-2026.xlsx' (la fecha de corte)."""
+        try:
+            corte = convertir_a_fecha(self._fecha_corte_var.get())
+        except ValueError:
+            return "Provision aguinaldo y vacaciones.xlsx"
+        return f"Provision aguinaldo y vacaciones al {corte.strftime(FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO)}.xlsx"
 
     @staticmethod
     def _es_nombre_sugerido(ruta_actual):
@@ -491,6 +760,9 @@ class App:
         Con reemplazar_carpeta=True (al elegir otra empresa) también cambia la carpeta
         a la recordada de ESA empresa; solo si el nombre sigue siendo uno sugerido.
         """
+        # Cualquier cambio de cobertura/periodo pasa por aquí; aprovecha para refrescar el concepto de pago
+        # de la dispersión, que se arma con esa misma cobertura.
+        self._actualizar_concepto_de_pago_sugerido()
         sug_name = self._nombre_archivo_sugerido()
         
         current_path = self.file_entry.get().strip()
@@ -625,7 +897,7 @@ class App:
             self._log("Contraseña recordada solo en memoria (no hay almacén seguro); no se escribió a disco.", "warning")
         self._actualizar_indicador_password()
 
-    def _poner_tooltip(self, widget, texto):
+    def _poner_tooltip(self, widget, texto, wraplength=0):
         """Globo de ayuda mínimo: Tkinter no trae tooltips, así que se crea uno al pasar el mouse."""
         globo = {"ventana": None}
 
@@ -633,7 +905,8 @@ class App:
             ventana = tk.Toplevel(widget)
             ventana.wm_overrideredirect(True)
             ventana.wm_geometry(f"+{evento.x_root + 12}+{evento.y_root + 12}")
-            tk.Label(ventana, text=texto, bg=C["card"], fg=C["text"], font=("Segoe UI", 8), relief="solid", bd=1, padx=6, pady=3).pack()
+            tk.Label(ventana, text=texto, bg=C["card"], fg=C["text"], font=("Segoe UI", 8), relief="solid", bd=1, padx=6, pady=3,
+                     wraplength=wraplength, justify="left").pack()
             globo["ventana"] = ventana
 
         def ocultar(evento):
@@ -662,7 +935,11 @@ class App:
         t = tk.Label(frame, text=label, bg=C["card"], fg=C["accent2"] if selected else C["text_dim"], font=("Segoe UI", 11, "bold"), anchor="w", padx=10)
         t.pack(fill="x", pady=(8, 1))
         s = tk.Label(frame, text=sublabel, bg=C["card"], fg=C["text_dim"] if selected else C["text_mute"], font=("Segoe UI", 8), anchor="w", padx=12)
-        s.pack(fill="x", pady=(0, 8))
+        # Sin subtítulo (tarjetas compactas del selector de reportes) la etiqueta existe pero no ocupa lugar.
+        if sublabel:
+            s.pack(fill="x", pady=(0, 8))
+        else:
+            t.pack_configure(pady=(8, 8))
         frame._title_lbl = t
         frame._sub_lbl = s
         for w in (frame, t, s): 
@@ -698,26 +975,31 @@ class App:
 
         fila_de_tarjetas = tk.Frame(s4, bg=C["card"])
         fila_de_tarjetas.pack(fill="x")
-        fila_de_tarjetas.columnconfigure((0, 1), weight=1, uniform="tarjetas")
+        fila_de_tarjetas.columnconfigure(tuple(range(COLUMNAS_DE_TARJETAS_DE_REPORTE)), weight=1, uniform="tarjetas")
         self._tarjetas_de_reporte = {}
         for posicion, reporte in enumerate(CATALOGO_REPORTES):
-            tarjeta = self._mk_toggle(fila_de_tarjetas, reporte.nombre_visible, reporte.descripcion, False,
+            # Tarjeta compacta: solo el nombre (puede ocupar dos renglones). La descripción completa se ve
+            # al pasar el mouse y, del reporte elegido, en la línea de abajo.
+            tarjeta = self._mk_toggle(fila_de_tarjetas, reporte.nombre_visible, "", False,
                                       lambda id_reporte=reporte.id: self._set_reporte(id_reporte))
-            tarjeta._sub_lbl.configure(wraplength=360, justify="left")
-            tarjeta.grid(row=posicion // 2, column=posicion % 2, sticky="nsew", padx=3, pady=3)
+            tarjeta._title_lbl.configure(font=("Segoe UI", 10, "bold"), wraplength=230, justify="left")
+            self._poner_tooltip(tarjeta, reporte.descripcion, wraplength=360)
+            self._poner_tooltip(tarjeta._title_lbl, reporte.descripcion, wraplength=360)
+            tarjeta.grid(row=posicion // COLUMNAS_DE_TARJETAS_DE_REPORTE, column=posicion % COLUMNAS_DE_TARJETAS_DE_REPORTE,
+                         sticky="nsew", padx=3, pady=3)
             self._tarjetas_de_reporte[reporte.id] = tarjeta
 
+        self._descripcion_del_reporte_label = tk.Label(s4, text="", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9),
+                                                       anchor="w", justify="left", wraplength=760)
+        self._descripcion_del_reporte_label.pack(fill="x", padx=4, pady=(6, 0))
+
         # Los paneles se crean todos y se muestran/ocultan según el reporte. La llave es el
-        # filtro de 'filtros_usados' que hace aparecer el panel (el orden del diccionario
-        # es el orden en pantalla).
+        # filtro de 'filtros_usados' que hace aparecer el panel; el orden de PANELES_DE_FILTROS
+        # (tabla al inicio de este archivo, con las instrucciones para agregar uno) es el orden en pantalla.
         contenedor = tk.Frame(s4, bg=C["card"])
         contenedor.pack(fill="x")
         self._paneles_por_filtro = {
-            "solo_activos": self._construir_panel_activos(contenedor),
-            "tipo_periodo": self._construir_panel_periodo(contenedor),
-            "agrupar_por": self._construir_panel_agrupacion(contenedor),
-            "mes": self._construir_panel_isn(contenedor),
-        }
+            panel.clave: getattr(self, panel.construir)(contenedor) for panel in PANELES_DE_FILTROS}
 
     def _construir_panel_activos(self, padre):
         """Trabajadores: tarjetas Solo Activos / Todos (las de siempre)."""
@@ -738,16 +1020,593 @@ class App:
         combo.bind("<<ComboboxSelected>>", lambda e: al_elegir())
         return combo
 
-    def _construir_panel_periodo(self, padre):
-        """Lista de raya: Tipo de periodo / Ejercicio / Periodo (se llenan desde la BD en un hilo)."""
+    def _crear_entrada_de_filtro(self, padre, ancho, variable=None):
+        """Campo de texto con el estilo de la ventana (opcionalmente ligado a una variable de Tk)."""
+        return tk.Entry(padre, width=ancho, textvariable=variable, font=("Segoe UI", 10), bg=C["surface"], fg=C["text"],
+                        insertbackground=C["white"], relief="flat", highlightthickness=1, highlightcolor=C["accent"],
+                        highlightbackground=C["border"])
+
+    def _crear_casilla_de_filtro(self, padre, texto, variable, fila, al_cambiar=None):
+        """Casilla (Checkbutton) en la columna 1 de la fila indicada."""
+        casilla = tk.Checkbutton(padre, text=texto, variable=variable, command=al_cambiar, bg=C["card"], fg=C["text"],
+                                 activebackground=C["card"], selectcolor=C["surface"], font=("Segoe UI", 9), relief="flat")
+        casilla.grid(row=fila, column=1, columnspan=2, sticky="w")
+        return casilla
+
+    def _crear_nota_de_filtro(self, padre, texto, fila, columna=1):
+        """Texto chico de ayuda debajo (o junto) a un campo."""
+        etiqueta = tk.Label(padre, text=texto, bg=C["card"], fg=C["text_mute"], font=("Segoe UI", 8), anchor="w", justify="left")
+        etiqueta.grid(row=fila, column=columna, columnspan=2, sticky="w")
+        return etiqueta
+
+    def _crear_variable_que_define_el_nombre(self, valor_inicial):
+        """Variable de texto que, al cambiar (por el usuario o por código), vuelve a sugerir el nombre del archivo."""
+        variable = tk.StringVar(value=valor_inicial)
+        variable.trace_add("write", lambda *_: self._al_cambiar_texto_que_define_el_nombre())
+        return variable
+
+    def _al_cambiar_texto_que_define_el_nombre(self):
+        # La caja de ruta se crea después de los paneles; antes de eso no hay nombre que actualizar.
+        if hasattr(self, "file_entry"):
+            self._update_default_filename()
+
+    def _crear_radios_de_filtro(self, padre, fila, etiqueta, opciones, variable, al_elegir):
+        """Fila 'Etiqueta: (•) opción 1  ( ) opción 2' en vertical; devuelve el marco que contiene los radios."""
+        self._crear_etiqueta_de_filtro(padre, etiqueta, fila)
+        marco = tk.Frame(padre, bg=C["card"])
+        marco.grid(row=fila, column=1, columnspan=2, sticky="w")
+        for valor, texto in opciones:
+            self._crear_radio(marco, texto, valor, variable, al_elegir).pack(anchor="w")
+        return marco
+
+    def _leer_numero_de_filtro(self, entrada, nombre, minimo, maximo, ejemplo, minimo_incluido=True):
+        """Número de un campo de texto (acepta coma decimal). Mensaje claro si no es número o se sale del rango.
+        La comparación se escribe 'minimo <= x <= maximo' a propósito: un NaN ('nan') la hace falsa y se rechaza."""
+        texto = entrada.get().strip().replace(",", ".")
+        if not texto:
+            raise OpcionesInvalidasError(f"Escribe {nombre} (Paso 4), por ejemplo {ejemplo}.")
+        try:
+            valor = float(texto)
+        except ValueError:
+            raise OpcionesInvalidasError(f"No entiendo {nombre}: '{texto}'. Escribe un número, por ejemplo {ejemplo}.") from None
+        dentro_del_minimo = minimo <= valor if minimo_incluido else minimo < valor
+        if not (dentro_del_minimo and valor <= maximo):
+            rango = (f"entre {minimo:g} y {maximo:g}" if minimo_incluido
+                     else f"mayor que {minimo:g} y, como máximo, {maximo:g}")
+            raise OpcionesInvalidasError(f"Revisa {nombre}: debe estar {rango} (escribiste {texto}).")
+        return valor
+
+    @staticmethod
+    def _leer_fecha_de_filtro(texto, nombre):
+        """Fecha tecleada como DD/MM/AAAA; mensaje claro si falta o no existe (p. ej. 31/02/2026)."""
+        texto = texto.strip()
+        if not texto:
+            raise OpcionesInvalidasError(f"Escribe {nombre} (Paso 4) con el formato DD/MM/AAAA.")
+        try:
+            return convertir_a_fecha(texto)
+        except ValueError:
+            raise OpcionesInvalidasError(
+                f"{nombre[0].upper() + nombre[1:]} '{texto}' no es una fecha válida; usa el formato DD/MM/AAAA, "
+                f"por ejemplo 31/12/2026.") from None
+
+    # ---- panel de COBERTURA: un periodo / rango / mes completo / ejercicio a la fecha ----
+    def _crear_radio(self, padre, texto, valor, variable, al_elegir):
+        """Botón de opción con el estilo de la ventana."""
+        return tk.Radiobutton(padre, text=texto, value=valor, variable=variable, command=al_elegir, bg=C["card"], fg=C["text"],
+                              activebackground=C["card"], activeforeground=C["white"], selectcolor=C["surface"],
+                              disabledforeground=C["text_mute"], font=("Segoe UI", 9), relief="flat", anchor="w")
+
+    def _construir_panel_cobertura(self, padre):
+        """
+        Panel reutilizable: qué periodos cubre el reporte. Lo comparten la lista de raya y los
+        reportes que trabajan sobre varios periodos. Las filas que no aplican a la cobertura
+        elegida se ocultan (ver _actualizar_filas_de_cobertura).
+        """
+        panel = tk.Frame(padre, bg=C["card"])
+        self._crear_etiqueta_de_filtro(panel, "Cobertura:", 0)
+        marco_modos = tk.Frame(panel, bg=C["card"])
+        marco_modos.grid(row=0, column=1, columnspan=2, sticky="w")
+        self._cobertura_modo_var = tk.StringVar(value=COBERTURA_UN_PERIODO)
+        self._radios_de_cobertura = {}
+        for valor, texto in OPCIONES_DE_COBERTURA:
+            self._radios_de_cobertura[valor] = self._crear_radio(
+                marco_modos, texto, valor, self._cobertura_modo_var, self._al_cambiar_cobertura)
+
+        # El tipo de periodo (semanal, quincenal, decenal...) NO se inventa aquí: sale del catálogo de ContpaqI.
+        self._crear_etiqueta_de_filtro(panel, "Tipo de periodo:", 1)
+        self.periodo_tipo_combo = self._crear_combo_de_filtro(panel, 1, self._al_elegir_tipo_periodo)
+        tk.Label(panel, text="  semanal, quincenal... tal como están dados de alta en ContpaqI", bg=C["card"],
+                 fg=C["text_mute"], font=("Segoe UI", 8)).grid(row=1, column=2, sticky="w")
+        self._crear_etiqueta_de_filtro(panel, "Ejercicio:", 2)
+        self.periodo_ejercicio_combo = self._crear_combo_de_filtro(panel, 2, self._al_elegir_ejercicio_periodo, ancho=12)
+
+        # Filas que cambian según la cobertura: se guardan como (etiqueta, widget) para ocultarlas juntas.
+        self._etiqueta_del_periodo = tk.Label(panel, text="Periodo:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        self._etiqueta_del_periodo.grid(row=3, column=0, sticky="w", padx=(0, 8), pady=3)
+        self.periodo_combo = self._crear_combo_de_filtro(panel, 3, self._al_elegir_periodo, ancho=40)
+        self._filas_de_cobertura = {"periodo": [self._etiqueta_del_periodo, self.periodo_combo]}
+
+        etiqueta_hasta = tk.Label(panel, text="Hasta el periodo:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        etiqueta_hasta.grid(row=4, column=0, sticky="w", padx=(0, 8), pady=3)
+        self.periodo_hasta_combo = self._crear_combo_de_filtro(panel, 4, self._al_elegir_periodo, ancho=40)
+        self._filas_de_cobertura["hasta"] = [etiqueta_hasta, self.periodo_hasta_combo]
+
+        etiqueta_mes = tk.Label(panel, text="Mes:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        etiqueta_mes.grid(row=5, column=0, sticky="w", padx=(0, 8), pady=3)
+        self.cobertura_mes_combo = self._crear_combo_de_filtro(panel, 5, self._update_default_filename, ancho=16, valores=NOMBRES_MESES)
+        # Por omisión el mes ANTERIOR al actual: la nómina del mes se revisa ya terminado el mes.
+        self.cobertura_mes_combo.current(self._mes_anterior_al_actual()[1] - 1)
+        self._filas_de_cobertura["mes"] = [etiqueta_mes, self.cobertura_mes_combo]
+
+        etiqueta_criterio = tk.Label(panel, text="Criterio del mes:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        etiqueta_criterio.grid(row=6, column=0, sticky="nw", padx=(0, 8), pady=3)
+        marco_criterio = tk.Frame(panel, bg=C["card"])
+        marco_criterio.grid(row=6, column=1, columnspan=2, sticky="w")
+        self._cobertura_criterio_var = tk.StringVar(value=CRITERIOS_ISN[0][0])
+        self._radios_de_criterio_cobertura = {}
+        for valor, texto in CRITERIOS_ISN:
+            radio = self._crear_radio(marco_criterio, texto, valor, self._cobertura_criterio_var, self._update_default_filename)
+            radio.pack(anchor="w")
+            self._radios_de_criterio_cobertura[valor] = radio
+        self._filas_de_cobertura["criterio_mes"] = [etiqueta_criterio, marco_criterio]
+
+        etiqueta_salida = tk.Label(panel, text="Salida:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9))
+        etiqueta_salida.grid(row=7, column=0, sticky="nw", padx=(0, 8), pady=3)
+        marco_salida = tk.Frame(panel, bg=C["card"])
+        marco_salida.grid(row=7, column=1, columnspan=2, sticky="w")
+        self._cobertura_salida_var = tk.StringVar(value=OPCIONES_DE_SALIDA[0][0])
+        for valor, texto in OPCIONES_DE_SALIDA:
+            self._crear_radio(marco_salida, texto, valor, self._cobertura_salida_var, lambda: None).pack(anchor="w")
+        self._filas_de_cobertura["salida"] = [etiqueta_salida, marco_salida]
+
+        self._actualizar_filas_de_cobertura()
+        return panel
+
+    def _filtros_del_reporte_elegido(self):
+        """'filtros_usados' del reporte activo (vacío si todavía no hay uno)."""
+        return obtener_reporte(self._reporte_id).filtros_usados if self._reporte_id else ()
+
+    def _configurar_modos_de_cobertura(self):
+        """Muestra solo las coberturas que el reporte ofrece ('Ejercicio a la fecha' pide la bandera) y acomoda las filas."""
+        ofrece_ejercicio = "cobertura_ejercicio" in self._filtros_del_reporte_elegido()
+        for radio in self._radios_de_cobertura.values():
+            radio.pack_forget()
+        for valor, _ in OPCIONES_DE_COBERTURA:
+            if valor != COBERTURA_EJERCICIO or ofrece_ejercicio:
+                self._radios_de_cobertura[valor].pack(side="left", padx=(0, 10))
+        if self._cobertura_modo_var.get() == COBERTURA_EJERCICIO and not ofrece_ejercicio:
+            self._cobertura_modo_var.set(COBERTURA_UN_PERIODO)
+        self._actualizar_filas_de_cobertura()
+
+    def _actualizar_filas_de_cobertura(self):
+        """Oculta las filas que la cobertura elegida no usa (p. ej. 'Mes' solo aparece en 'Mes completo')."""
+        modo = self._cobertura_modo_var.get()
+        pide_salida = "cobertura_salida" in self._filtros_del_reporte_elegido()
+        visibles = {
+            "periodo": modo != COBERTURA_MES,
+            "hasta": modo == COBERTURA_RANGO,
+            "mes": modo == COBERTURA_MES,
+            "criterio_mes": modo == COBERTURA_MES,
+            "salida": pide_salida and modo != COBERTURA_UN_PERIODO,
+        }
+        for fila, widgets in self._filas_de_cobertura.items():
+            for widget in widgets:
+                if visibles[fila]:
+                    widget.grid()        # vuelve a su lugar (tkinter recuerda dónde estaba)
+                else:
+                    widget.grid_remove()
+        self._etiqueta_del_periodo.configure(text=ETIQUETA_DEL_PERIODO_SEGUN_COBERTURA.get(modo, "Periodo:"))
+
+    def _al_cambiar_cobertura(self):
+        self._actualizar_filas_de_cobertura()
+        self._update_default_filename()
+
+    def _mes_cobertura_elegido(self):
+        """Número de mes (1-12) del combo de la cobertura."""
+        return max(self.cobertura_mes_combo.current(), 0) + 1
+
+    def _periodo_hasta_elegido(self):
+        """Fila (Series) del periodo 'Hasta' (rango), o None si todavía no hay."""
+        posicion = self.periodo_hasta_combo.current()
+        if self._periodos is None or posicion < 0 or posicion >= len(self._periodos):
+            return None
+        return self._periodos.iloc[posicion]
+
+    def _opciones_de_cobertura(self):
+        """
+        Lee el panel de cobertura y devuelve las llaves de reportes/datasets/cobertura.py. Valida lo
+        que se puede validar sin conectarse (rango al revés, periodo faltante...) con el mismo
+        código que usará el generador, para que el mensaje sea idéntico y llegue antes de esperar.
+        """
+        modo = self._cobertura_modo_var.get()
+        id_tipo = self._id_tipo_periodo_elegido()
+        if id_tipo is None:
+            raise OpcionesInvalidasError("Elige el tipo de periodo (Paso 4). Los tipos (semanal, quincenal...) vienen de ContpaqI.")
+        ejercicio = self.periodo_ejercicio_combo.get().strip()
+        if not ejercicio.isdigit():
+            raise OpcionesInvalidasError("Elige el ejercicio (año) de la cobertura (Paso 4).")
+        opciones = {"cobertura": modo, "id_tipo_periodo": id_tipo, "ejercicio": int(ejercicio)}
+        if modo == COBERTURA_MES:
+            opciones.update(mes=self._mes_cobertura_elegido(), criterio_mes=self._cobertura_criterio_var.get())
+        else:
+            self._agregar_periodos_elegidos(opciones, modo)
+        if "cobertura_salida" in self._filtros_del_reporte_elegido():
+            opciones["salida"] = self._cobertura_salida_var.get()
+        return opciones
+
+    def _agregar_periodos_elegidos(self, opciones, modo):
+        """id_periodo (y id_periodo_hasta en rango) a partir de los combos; valida con la parte pura de cobertura."""
+        periodo = self._periodo_elegido()
+        if periodo is None:
+            raise OpcionesInvalidasError("Elige el periodo de la cobertura (Paso 4).")
+        opciones["id_periodo"] = int(periodo["IdPeriodo"])
+        if modo == COBERTURA_RANGO:
+            hasta = self._periodo_hasta_elegido()
+            if hasta is None:
+                raise OpcionesInvalidasError("Elige el periodo final del rango (Hasta, Paso 4).")
+            opciones["id_periodo_hasta"] = int(hasta["IdPeriodo"])
+        try:
+            resolver_cobertura_en_periodos(self._periodos, opciones, self.periodo_tipo_combo.get().strip())
+        except ValueError as problema:
+            raise OpcionesInvalidasError(str(problema)) from None
+
+    def _etiqueta_de_cobertura_para_archivo(self):
+        """'Semanal 44-48-2026' / 'Semanal Noviembre 2026' con lo que ya esté elegido; None si falta algo (no se molesta al usuario)."""
+        nombre_tipo, ejercicio = self.periodo_tipo_combo.get().strip(), self.periodo_ejercicio_combo.get().strip()
+        if not nombre_tipo or not ejercicio.isdigit():
+            return None
+        modo = self._cobertura_modo_var.get()
+        if modo == COBERTURA_MES:
+            return etiqueta_de_archivo_de_mes(nombre_tipo, int(ejercicio), self._mes_cobertura_elegido())
+        periodo, hasta = self._periodo_elegido(), self._periodo_hasta_elegido()
+        if periodo is None or (modo == COBERTURA_RANGO and hasta is None):
+            return None
+        opciones = {"cobertura": modo, "id_periodo": int(periodo["IdPeriodo"])}
+        if modo == COBERTURA_RANGO:
+            opciones["id_periodo_hasta"] = int(hasta["IdPeriodo"])
+        try:
+            return resolver_cobertura_en_periodos(self._periodos, opciones, nombre_tipo).etiqueta_archivo
+        except ValueError:
+            return None  # p. ej. rango al revés: el aviso sale al generar, el nombre queda como estaba
+
+    def _memoria_de_cobertura(self, opciones):
+        """Lo que se recuerda de la empresa: tipo de periodo, cobertura, criterio del mes y salida."""
+        memoria = {"ultimo_tipo_periodo": opciones["id_tipo_periodo"], "ultima_cobertura": opciones["cobertura"]}
+        if "criterio_mes" in opciones:
+            memoria["ultimo_criterio_mes"] = opciones["criterio_mes"]
+        if "salida" in opciones:
+            memoria["ultima_salida"] = opciones["salida"]
+        return memoria
+
+    def _restaurar_memoria_de_cobertura(self, servidor, base_de_datos):
+        """Repone cobertura, criterio del mes y salida de la última vez en ESTA empresa (el tipo lo repone _catalogos_de_periodos_listos)."""
+        memoria = perfiles.obtener_memoria_empresa(servidor, base_de_datos)
+        if memoria.get("ultima_cobertura") in dict(OPCIONES_DE_COBERTURA):
+            self._cobertura_modo_var.set(memoria["ultima_cobertura"])
+        if memoria.get("ultimo_criterio_mes") in dict(CRITERIOS_ISN):
+            self._cobertura_criterio_var.set(memoria["ultimo_criterio_mes"])
+        if memoria.get("ultima_salida") in dict(OPCIONES_DE_SALIDA):
+            self._cobertura_salida_var.set(memoria["ultima_salida"])
+        self._configurar_modos_de_cobertura()
+
+    # ---- panel de ACUMULADO: ver por concepto o por trabajador (la cobertura la pone el panel "cobertura") ----
+    def _construir_panel_acumulado(self, padre):
+        panel = tk.Frame(padre, bg=C["card"])
+        self._acumulado_ver_por_var = tk.StringVar(value=VER_POR_CONCEPTO)
+        self._crear_radios_de_filtro(panel, 0, "Ver por:", OPCIONES_DE_VER_POR, self._acumulado_ver_por_var,
+                                     self._update_default_filename)
+        return panel
+
+    def _opciones_de_acumulado(self):
+        return {"ver_por": self._acumulado_ver_por_var.get()}
+
+    def _memoria_de_acumulado(self, opciones):
+        return {"acumulado_ver_por": opciones["ver_por"]}
+
+    def _restaurar_memoria_de_acumulado(self, servidor, base_de_datos):
+        recordado = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("acumulado_ver_por")
+        self._acumulado_ver_por_var.set(recordado if recordado in dict(OPCIONES_DE_VER_POR) else VER_POR_CONCEPTO)
+
+    # ---- panel de DISPERSIÓN BANCARIA: concepto de pago, qué incluir y banco/layout ----
+    def _construir_panel_dispersion(self, padre):
+        panel = tk.Frame(padre, bg=C["card"])
+        self._crear_etiqueta_de_filtro(panel, "Concepto de pago:", 0)
+        marco_concepto = tk.Frame(panel, bg=C["card"])
+        marco_concepto.grid(row=0, column=1, columnspan=2, sticky="w", pady=3)
+        self._concepto_pago_var = tk.StringVar()
+        self.concepto_pago_entry = self._crear_entrada_de_filtro(marco_concepto, 38, self._concepto_pago_var)
+        self.concepto_pago_entry.pack(side="left")
+        self._mk_btn(marco_concepto, "Automático", self._poner_concepto_de_pago_automatico, "ghost").pack(side="left", padx=(6, 0))
+        self._crear_nota_de_filtro(
+            panel, f"Es lo que el trabajador ve en su banco. Se arma solo con el periodo (NOMINA ...); puedes editarlo "
+                   f"(máximo {LONGITUD_MAXIMA_CONCEPTO_POR_OMISION} caracteres).", 1)
+
+        self._dispersion_solo_neto_positivo_var = tk.BooleanVar(value=True)
+        self._crear_casilla_de_filtro(panel, "Incluir solo trabajadores con neto mayor a 0", self._dispersion_solo_neto_positivo_var, 2)
+        self._dispersion_incluir_efectivo_var = tk.BooleanVar(value=True)
+        self._crear_casilla_de_filtro(panel, "Incluir hoja de efectivo (reparto de billetes y monedas de quien no tiene CLABE)",
+                                      self._dispersion_incluir_efectivo_var, 3)
+        self._dispersion_generar_csv_var = tk.BooleanVar(value=True)
+        self._crear_casilla_de_filtro(panel, "Generar también el archivo CSV para subir a la banca electrónica",
+                                      self._dispersion_generar_csv_var, 4, self._al_cambiar_generar_csv)
+
+        self._crear_etiqueta_de_filtro(panel, "Banco / layout:", 5)
+        self._claves_de_banco_por_texto = {NOMBRES_DE_BANCO_EN_PANTALLA.get(clave, clave.capitalize()): clave
+                                           for clave in listar_bancos_disponibles()}
+        self.dispersion_banco_combo = self._crear_combo_de_filtro(panel, 5, lambda: None, ancho=38,
+                                                                  valores=list(self._claves_de_banco_por_texto))
+        self.dispersion_banco_combo.current(0)
+        self._crear_nota_de_filtro(panel, "Los layouts de cada banco se agregan cuando se tiene su formato oficial.", 6)
+        return panel
+
+    def _al_cambiar_generar_csv(self):
+        """Sin CSV no hay layout que elegir: el combo de banco se apaga."""
+        self.dispersion_banco_combo.configure(state="readonly" if self._dispersion_generar_csv_var.get() else "disabled")
+
+    def _concepto_de_pago_automatico(self):
+        """'NOMINA SEMANAL 48-2026' con lo que ya esté elegido en la cobertura; solo 'NOMINA' si aún no hay periodo."""
+        etiqueta = self._etiqueta_de_cobertura_para_archivo()
+        if not etiqueta:
+            return "NOMINA"
+        return concepto_de_pago_por_omision(CoberturaResuelta(descripcion="", etiqueta_archivo=etiqueta))
+
+    def _actualizar_concepto_de_pago_sugerido(self):
+        """Pone el concepto sugerido salvo que el usuario ya lo haya editado (distinto del último sugerido)."""
+        if not hasattr(self, "_concepto_pago_var"):
+            return
+        actual = self._concepto_pago_var.get().strip()
+        if actual and actual != self._concepto_pago_automatico:
+            return
+        self._concepto_pago_automatico = self._concepto_de_pago_automatico()
+        self._concepto_pago_var.set(self._concepto_pago_automatico)
+
+    def _poner_concepto_de_pago_automatico(self):
+        """Botón 'Automático': descarta lo escrito y vuelve a armar el concepto con el periodo."""
+        self._concepto_pago_automatico = ""
+        self._concepto_pago_var.set("")
+        self._actualizar_concepto_de_pago_sugerido()
+
+    def _clave_de_banco_elegida(self):
+        return self._claves_de_banco_por_texto.get(self.dispersion_banco_combo.get())
+
+    def _opciones_de_dispersion(self):
+        concepto = self._concepto_pago_var.get().strip()
+        if len(concepto) > LONGITUD_MAXIMA_CONCEPTO_POR_OMISION:
+            raise OpcionesInvalidasError(
+                f"El concepto de pago tiene {len(concepto)} caracteres y muchos bancos rechazan más de "
+                f"{LONGITUD_MAXIMA_CONCEPTO_POR_OMISION}. Acórtalo o usa el botón 'Automático' (Paso 4).")
+        banco = self._clave_de_banco_elegida()
+        if banco is None:
+            raise OpcionesInvalidasError("Elige el banco / layout del archivo de dispersión (Paso 4).")
+        return {
+            "concepto_pago": concepto,
+            "solo_neto_positivo": bool(self._dispersion_solo_neto_positivo_var.get()),
+            "incluir_efectivo": bool(self._dispersion_incluir_efectivo_var.get()),
+            "generar_csv": bool(self._dispersion_generar_csv_var.get()),
+            "banco_layout": banco,
+        }
+
+    def _memoria_de_dispersion(self, opciones):
+        """Se recuerda el concepto solo si el usuario lo personalizó (uno automático cambia con cada periodo)."""
+        concepto_personalizado = "" if opciones["concepto_pago"] == self._concepto_pago_automatico else opciones["concepto_pago"]
+        return {
+            "dispersion_concepto_pago": concepto_personalizado,
+            "dispersion_solo_neto_positivo": opciones["solo_neto_positivo"],
+            "dispersion_incluir_efectivo": opciones["incluir_efectivo"],
+            "dispersion_generar_csv": opciones["generar_csv"],
+            "dispersion_banco_layout": opciones["banco_layout"],
+        }
+
+    def _restaurar_memoria_de_dispersion(self, servidor, base_de_datos):
+        memoria = perfiles.obtener_memoria_empresa(servidor, base_de_datos)
+        self._concepto_pago_automatico = ""
+        self._concepto_pago_var.set(str(memoria.get("dispersion_concepto_pago") or ""))
+        self._dispersion_solo_neto_positivo_var.set(bool(memoria.get("dispersion_solo_neto_positivo", True)))
+        self._dispersion_incluir_efectivo_var.set(bool(memoria.get("dispersion_incluir_efectivo", True)))
+        self._dispersion_generar_csv_var.set(bool(memoria.get("dispersion_generar_csv", True)))
+        for texto, clave in self._claves_de_banco_por_texto.items():
+            if clave == memoria.get("dispersion_banco_layout"):
+                self.dispersion_banco_combo.set(texto)
+        self._al_cambiar_generar_csv()
+
+    # ---- panel de FECHAS (altas y bajas): desde / hasta y qué movimientos ----
+    def _construir_panel_fechas(self, padre):
+        panel = tk.Frame(padre, bg=C["card"])
+        # Por omisión el mes ANTERIOR completo: las altas y bajas se concilian con el IMSS ya terminado el mes.
+        desde, hasta = rango_del_mes_anterior(datetime.date.today())
+        self._fecha_desde_var = self._crear_variable_que_define_el_nombre(desde.strftime(FORMATO_DE_FECHA_EN_PANTALLA))
+        self._fecha_hasta_var = self._crear_variable_que_define_el_nombre(hasta.strftime(FORMATO_DE_FECHA_EN_PANTALLA))
+        self._crear_etiqueta_de_filtro(panel, "Desde:", 0)
+        self._crear_entrada_de_filtro(panel, 14, self._fecha_desde_var).grid(row=0, column=1, sticky="w", pady=3)
+        self._crear_etiqueta_de_filtro(panel, "Hasta:", 1)
+        self._crear_entrada_de_filtro(panel, 14, self._fecha_hasta_var).grid(row=1, column=1, sticky="w", pady=3)
+        tk.Label(panel, text="  formato DD/MM/AAAA (por omisión, el mes anterior completo)", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=0, column=2, rowspan=2, sticky="w")
+        self._tipo_movimiento_var = tk.StringVar(value=TIPO_AMBAS)
+        self._crear_radios_de_filtro(panel, 2, "Movimientos:", OPCIONES_DE_TIPO_MOVIMIENTO, self._tipo_movimiento_var,
+                                     self._update_default_filename)
+        return panel
+
+    def _opciones_de_fechas(self):
+        desde = self._leer_fecha_de_filtro(self._fecha_desde_var.get(), "la fecha inicial (Desde)")
+        hasta = self._leer_fecha_de_filtro(self._fecha_hasta_var.get(), "la fecha final (Hasta)")
+        if desde > hasta:
+            raise OpcionesInvalidasError(
+                f"La fecha inicial ({desde:{FORMATO_DE_FECHA_EN_PANTALLA}}) es posterior a la final "
+                f"({hasta:{FORMATO_DE_FECHA_EN_PANTALLA}}). Intercámbialas (Paso 4).")
+        return {"fecha_desde": desde, "fecha_hasta": hasta, "tipo_movimiento": self._tipo_movimiento_var.get()}
+
+    def _memoria_de_fechas(self, opciones):
+        """Las fechas NO se recuerdan (siempre arrancan en el mes anterior); sí qué movimientos se pidieron."""
+        return {"altas_bajas_tipo_movimiento": opciones["tipo_movimiento"]}
+
+    def _restaurar_memoria_de_fechas(self, servidor, base_de_datos):
+        recordado = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("altas_bajas_tipo_movimiento")
+        self._tipo_movimiento_var.set(recordado if recordado in dict(OPCIONES_DE_TIPO_MOVIMIENTO) else TIPO_AMBAS)
+
+    # ---- panel de PROVISIÓN: fecha de corte, días de aguinaldo y % de prima vacacional ----
+    def _construir_panel_provision(self, padre):
+        panel = tk.Frame(padre, bg=C["card"])
+        self._fecha_corte_var = self._crear_variable_que_define_el_nombre(datetime.date.today().strftime(FORMATO_DE_FECHA_EN_PANTALLA))
+        self._crear_etiqueta_de_filtro(panel, "Fecha de corte:", 0)
+        self._crear_entrada_de_filtro(panel, 14, self._fecha_corte_var).grid(row=0, column=1, sticky="w", pady=3)
+        tk.Label(panel, text="  DD/MM/AAAA (por omisión, hoy)", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=0, column=2, sticky="w")
+        self._crear_etiqueta_de_filtro(panel, "Días de aguinaldo:", 1)
+        self.provision_dias_aguinaldo_entry = self._crear_entrada_de_filtro(panel, 8)
+        self.provision_dias_aguinaldo_entry.insert(0, f"{DIAS_DE_AGUINALDO_POR_OMISION:g}")
+        self.provision_dias_aguinaldo_entry.grid(row=1, column=1, sticky="w", pady=3)
+        tk.Label(panel, text="  la ley pide mínimo 15; tu empresa puede dar más", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=1, column=2, sticky="w")
+        self._crear_etiqueta_de_filtro(panel, "% prima vacacional:", 2)
+        self.provision_prima_entry = self._crear_entrada_de_filtro(panel, 8)
+        self.provision_prima_entry.insert(0, f"{PORCENTAJE_PRIMA_POR_OMISION:g}")
+        self.provision_prima_entry.grid(row=2, column=1, sticky="w", pady=3)
+        tk.Label(panel, text="  la ley pide mínimo 25 %", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=2, column=2, sticky="w")
+        return panel
+
+    def _opciones_de_provision(self):
+        return {
+            "fecha_corte": self._leer_fecha_de_filtro(self._fecha_corte_var.get(), "la fecha de corte"),
+            "dias_aguinaldo": self._leer_numero_de_filtro(
+                self.provision_dias_aguinaldo_entry, "los días de aguinaldo", 0, 365, "15", minimo_incluido=False),
+            "porcentaje_prima_vacacional": self._leer_numero_de_filtro(
+                self.provision_prima_entry, "el porcentaje de prima vacacional", 0, 100, "25"),
+        }
+
+    def _memoria_de_provision(self, opciones):
+        return {"provision_dias_aguinaldo": opciones["dias_aguinaldo"],
+                "provision_porcentaje_prima": opciones["porcentaje_prima_vacacional"]}
+
+    def _restaurar_memoria_de_provision(self, servidor, base_de_datos):
+        memoria = perfiles.obtener_memoria_empresa(servidor, base_de_datos)
+        for entrada, llave, por_omision in ((self.provision_dias_aguinaldo_entry, "provision_dias_aguinaldo", DIAS_DE_AGUINALDO_POR_OMISION),
+                                            (self.provision_prima_entry, "provision_porcentaje_prima", PORCENTAJE_PRIMA_POR_OMISION)):
+            entrada.delete(0, tk.END)
+            entrada.insert(0, f"{memoria.get(llave, por_omision):g}")
+
+    # ---- panel del COMPARATIVO: tipo, ejercicio, periodo A, periodo B y umbral ----
+    def _construir_panel_comparativo(self, padre):
         panel = tk.Frame(padre, bg=C["card"])
         self._crear_etiqueta_de_filtro(panel, "Tipo de periodo:", 0)
-        self.periodo_tipo_combo = self._crear_combo_de_filtro(panel, 0, self._al_elegir_tipo_periodo)
+        self.comparativo_tipo_combo = self._crear_combo_de_filtro(panel, 0, self._al_elegir_tipo_comparativo)
+        tk.Label(panel, text="  los dos periodos deben ser del mismo tipo", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=0, column=2, sticky="w")
         self._crear_etiqueta_de_filtro(panel, "Ejercicio:", 1)
-        self.periodo_ejercicio_combo = self._crear_combo_de_filtro(panel, 1, self._al_elegir_ejercicio_periodo, ancho=12)
-        self._crear_etiqueta_de_filtro(panel, "Periodo:", 2)
-        self.periodo_combo = self._crear_combo_de_filtro(panel, 2, self._al_elegir_periodo, ancho=40)
+        self.comparativo_ejercicio_combo = self._crear_combo_de_filtro(panel, 1, self._al_elegir_ejercicio_comparativo, ancho=12)
+        self._crear_etiqueta_de_filtro(panel, "Periodo A:", 2)
+        self.comparativo_periodo_a_combo = self._crear_combo_de_filtro(panel, 2, self._update_default_filename, ancho=40)
+        self._crear_etiqueta_de_filtro(panel, "Periodo B:", 3)
+        self.comparativo_periodo_b_combo = self._crear_combo_de_filtro(panel, 3, self._update_default_filename, ancho=40)
+        self._crear_etiqueta_de_filtro(panel, "Umbral de variación %:", 4)
+        self.comparativo_umbral_entry = self._crear_entrada_de_filtro(panel, 8)
+        self.comparativo_umbral_entry.insert(0, f"{UMBRAL_POR_OMISION_PORCENTAJE:g}")
+        self.comparativo_umbral_entry.grid(row=4, column=1, sticky="w", pady=3)
+        tk.Label(panel, text="  se resaltan en rojo las variaciones mayores a este porcentaje", bg=C["card"], fg=C["text_mute"],
+                 font=("Segoe UI", 8)).grid(row=4, column=2, sticky="w")
         return panel
+
+    @staticmethod
+    def _periodo_del_combo(combo, periodos):
+        """Fila (Series) del periodo elegido en un combo de periodos, o None si todavía no hay."""
+        posicion = combo.current()
+        if periodos is None or posicion < 0 or posicion >= len(periodos):
+            return None
+        return periodos.iloc[posicion]
+
+    def _opciones_de_comparativo(self):
+        id_tipo = self._id_del_tipo_en_combo(self.comparativo_tipo_combo)
+        if id_tipo is None:
+            raise OpcionesInvalidasError("Elige el tipo de periodo del comparativo (Paso 4). Los tipos vienen de ContpaqI.")
+        periodo_a = self._periodo_del_combo(self.comparativo_periodo_a_combo, self._periodos_comparativo)
+        periodo_b = self._periodo_del_combo(self.comparativo_periodo_b_combo, self._periodos_comparativo)
+        if periodo_a is None or periodo_b is None:
+            raise OpcionesInvalidasError("Elige los dos periodos del comparativo (Periodo A y Periodo B, Paso 4). "
+                                         "Si las listas están vacías, espera a que carguen o revisa el ejercicio.")
+        if int(periodo_a["IdPeriodo"]) == int(periodo_b["IdPeriodo"]):
+            raise OpcionesInvalidasError("El Periodo A y el Periodo B son el mismo; elige dos periodos distintos para compararlos (Paso 4).")
+        umbral = self._leer_numero_de_filtro(self.comparativo_umbral_entry, "el umbral de variación", 0, 100000, "20")
+        return {"id_tipo_periodo": id_tipo, "id_periodo_a": int(periodo_a["IdPeriodo"]),
+                "id_periodo_b": int(periodo_b["IdPeriodo"]), "umbral_porcentaje": umbral}
+
+    def _memoria_de_comparativo(self, opciones):
+        return {"ultimo_tipo_periodo": opciones["id_tipo_periodo"], "comparativo_umbral_porcentaje": opciones["umbral_porcentaje"]}
+
+    def _restaurar_memoria_de_comparativo(self, servidor, base_de_datos):
+        umbral = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("comparativo_umbral_porcentaje")
+        self.comparativo_umbral_entry.delete(0, tk.END)
+        self.comparativo_umbral_entry.insert(0, f"{umbral if umbral is not None else UMBRAL_POR_OMISION_PORCENTAJE:g}")
+
+    def _asegurar_catalogos_del_comparativo(self):
+        """El comparativo carga sus ejercicios y periodos solo cuando su reporte está elegido (no gasta consultas
+        si nadie lo usa). Llamarlo al elegir el reporte y al terminar de cargar los tipos de periodo de la empresa."""
+        if self._reporte_id != "comparativo_periodos" or self._tipos_periodo is None:
+            return
+        if self.comparativo_tipo_combo.get() or not len(self._tipos_periodo):
+            return
+        servidor, base_de_datos = self.server_combo.get().strip(), self._obtener_base_de_datos_elegida()
+        self.comparativo_tipo_combo.current(self._posicion_del_tipo_recordado(servidor, base_de_datos))
+        self._al_elegir_tipo_comparativo()
+
+    def _al_elegir_tipo_comparativo(self):
+        """Tipo elegido en el comparativo: trae sus ejercicios (años) en un hilo."""
+        id_tipo = self._id_del_tipo_en_combo(self.comparativo_tipo_combo)
+        if id_tipo is None:
+            return
+        datos, base_de_datos = self._construir_datos_conexion(), self._obtener_base_de_datos_elegida()
+        numero = self._nueva_solicitud("ejercicios_comparativo")
+        self._ejecutar_en_hilo(
+            lambda: catalogos_nomina.listar_ejercicios(datos, base_de_datos, id_tipo),
+            lambda ejercicios: self._ejercicios_del_comparativo_listos(numero, ejercicios),
+            "cargar los ejercicios del comparativo",
+        )
+
+    def _ejercicios_del_comparativo_listos(self, numero, ejercicios):
+        if not self._solicitud_vigente("ejercicios_comparativo", numero):
+            return
+        self.comparativo_ejercicio_combo["values"] = [str(e) for e in ejercicios]
+        self._vaciar_combos_del_comparativo()
+        if not ejercicios:
+            self.comparativo_ejercicio_combo.set("")
+            self._update_default_filename()
+            return
+        hoy = datetime.date.today().year
+        self.comparativo_ejercicio_combo.current(ejercicios.index(hoy) if hoy in ejercicios else 0)
+        self._al_elegir_ejercicio_comparativo()
+
+    def _vaciar_combos_del_comparativo(self):
+        self._periodos_comparativo = None
+        for combo in (self.comparativo_periodo_a_combo, self.comparativo_periodo_b_combo):
+            combo["values"] = ()
+            combo.set("")
+
+    def _al_elegir_ejercicio_comparativo(self):
+        """Ejercicio elegido en el comparativo: trae los periodos del tipo+año en un hilo."""
+        id_tipo, ejercicio = self._id_del_tipo_en_combo(self.comparativo_tipo_combo), self.comparativo_ejercicio_combo.get().strip()
+        if id_tipo is None or not ejercicio:
+            return
+        datos, base_de_datos = self._construir_datos_conexion(), self._obtener_base_de_datos_elegida()
+        numero = self._nueva_solicitud("periodos_comparativo")
+        self._ejecutar_en_hilo(
+            lambda: catalogos_nomina.listar_periodos(datos, base_de_datos, id_tipo, int(ejercicio)),
+            lambda periodos: self._periodos_del_comparativo_listos(numero, periodos),
+            "cargar los periodos del comparativo",
+        )
+
+    def _periodos_del_comparativo_listos(self, numero, periodos):
+        """Llena A y B: B arranca en el periodo sugerido (el último que ya inició) y A en el anterior."""
+        if not self._solicitud_vigente("periodos_comparativo", numero):
+            return
+        self._periodos_comparativo = periodos
+        for combo in (self.comparativo_periodo_a_combo, self.comparativo_periodo_b_combo):
+            combo["values"] = list(periodos["Etiqueta"])
+        sugerido = catalogos_nomina.periodo_sugerido(periodos)
+        if sugerido is not None:
+            posicion_b = list(periodos["IdPeriodo"]).index(sugerido)
+            self.comparativo_periodo_b_combo.current(posicion_b)
+            self.comparativo_periodo_a_combo.current(max(posicion_b - 1, 0))
+        self._update_default_filename()
 
     def _construir_panel_agrupacion(self, padre):
         """Lista de raya: cómo agrupar las filas e incluir o no las obligaciones patronales."""
@@ -798,7 +1657,9 @@ class App:
         self.isn_tasa_entry = tk.Entry(marco_tasa, width=8, font=("Segoe UI", 10), bg=C["surface"], fg=C["text"], insertbackground=C["white"], relief="flat",
                                        highlightthickness=1, highlightcolor=C["accent"], highlightbackground=C["border"])
         self.isn_tasa_entry.pack(side="left")
-        tk.Label(marco_tasa, text="  vacío = usar la tasa efectiva que calculó ContpaqI (la fija la Ley de Ingresos de cada estado)", bg=C["card"],
+        # Jalisco = 3%. Arranca en 3 (ya no vacío); la tasa que realmente aplicó ContpaqI se muestra en el reporte.
+        self.isn_tasa_entry.insert(0, TASA_ISN_INICIAL)
+        tk.Label(marco_tasa, text="  Jalisco: 3 (la fija la Ley de Ingresos de cada estado; se recuerda por empresa)", bg=C["card"],
                  fg=C["text_mute"], font=("Segoe UI", 8)).pack(side="left")
         return panel
 
@@ -824,7 +1685,10 @@ class App:
         self._reporte_id = id_reporte
         for id_de_tarjeta, tarjeta in self._tarjetas_de_reporte.items():
             self._pintar_tarjeta(tarjeta, id_de_tarjeta == id_reporte)
-        self._mostrar_paneles_del_reporte(obtener_reporte(id_reporte).filtros_usados)
+        reporte = obtener_reporte(id_reporte)
+        self._descripcion_del_reporte_label.configure(text=reporte.descripcion)
+        self._mostrar_paneles_del_reporte(reporte.filtros_usados)
+        self._asegurar_catalogos_del_comparativo()
         self._update_default_filename()
         if recordar:
             self._guardar_acceso_actual(reporte=id_reporte)
@@ -836,6 +1700,8 @@ class App:
         for filtro, panel in self._paneles_por_filtro.items():
             if filtro in filtros_usados:
                 panel.pack(fill="x", pady=(8, 0))
+        # Las banderas del panel de cobertura ("cobertura_ejercicio", "cobertura_salida") dependen del reporte.
+        self._configurar_modos_de_cobertura()
 
     # ──────────────────────────────────────────────
     # PERIODOS (lista de raya) Y MES (ISN): listas que salen de la BD
@@ -858,9 +1724,12 @@ class App:
         self._periodos = None
         for clave in self._numero_de_solicitud:
             self._nueva_solicitud(clave)
-        for combo in (self.periodo_tipo_combo, self.periodo_ejercicio_combo, self.periodo_combo):
+        for combo in (self.periodo_tipo_combo, self.periodo_ejercicio_combo,
+                      self.comparativo_tipo_combo, self.comparativo_ejercicio_combo):
             combo["values"] = ()
             combo.set("")
+        self._vaciar_combos_de_periodo()
+        self._vaciar_combos_del_comparativo()
         self.isn_tipos_listbox.delete(0, tk.END)
         self._habilitar_criterio_mes_contpaqi(True)
 
@@ -884,16 +1753,26 @@ class App:
         self._tipos_periodo = tipos_periodo
         nombres = [str(nombre) for nombre in tipos_periodo["Nombre"]]
         self.periodo_tipo_combo["values"] = nombres
+        self.comparativo_tipo_combo["values"] = nombres
         self.isn_tipos_listbox.delete(0, tk.END)
         for nombre in nombres:
             self.isn_tipos_listbox.insert(tk.END, nombre)
         self._habilitar_criterio_mes_contpaqi(existe_columna_mes)
         self._llenar_ejercicios_isn(ejercicios)
+        # Primero la memoria (cobertura, criterio, salida, tasa) y después la carga en cascada de
+        # ejercicios y periodos, que depende de la cobertura recordada.
+        self._restaurar_memoria_de_paneles(servidor, base_de_datos)
         if nombres:
             self.periodo_tipo_combo.current(self._posicion_del_tipo_recordado(servidor, base_de_datos))
             self._al_elegir_tipo_periodo()
-        self._restaurar_tasa_isn_recordada(servidor, base_de_datos)
+        self._asegurar_catalogos_del_comparativo()
         self._cargar_tipos_del_mes()
+
+    def _restaurar_memoria_de_paneles(self, servidor, base_de_datos):
+        """Pide a cada panel de la tabla que repone lo que se recordó de ESTA empresa."""
+        for panel in PANELES_DE_FILTROS:
+            if panel.restaurar_memoria:
+                getattr(self, panel.restaurar_memoria)(servidor, base_de_datos)
 
     def _posicion_del_tipo_recordado(self, servidor, base_de_datos):
         """Posición en el combo del último tipo de periodo usado en ESTA empresa (0 si no hay o ya no existe)."""
@@ -903,17 +1782,23 @@ class App:
                 return posicion
         return 0
 
-    def _restaurar_tasa_isn_recordada(self, servidor, base_de_datos):
+    def _restaurar_memoria_de_isn(self, servidor, base_de_datos):
+        """Tasa ISN recordada de esta empresa; si no hay, la de Jalisco (3)."""
         tasa = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("tasa_isn")
         self.isn_tasa_entry.delete(0, tk.END)
-        if tasa is not None:
-            self.isn_tasa_entry.insert(0, f"{tasa:g}")
+        self.isn_tasa_entry.insert(0, f"{tasa:g}" if tasa is not None else TASA_ISN_INICIAL)
+
+    def _memoria_de_isn(self, opciones):
+        """La tasa ISN se recuerda por empresa (si el campo quedó vacío se usó la de Jalisco: nada que recordar)."""
+        return {"tasa_isn": opciones["tasa_isn"]} if opciones.get("tasa_isn") is not None else {}
 
     def _habilitar_criterio_mes_contpaqi(self, habilitado):
-        """Sin la columna 'mes' en los periodos, el criterio "Mes asignado por ContpaqI" no se puede calcular."""
-        self._radios_de_criterio["mes_contpaqi"].configure(state="normal" if habilitado else "disabled")
-        if not habilitado and self._isn_criterio_var.get() == "mes_contpaqi":
-            self._isn_criterio_var.set(CRITERIOS_ISN[0][0])
+        """Sin la columna 'mes' en los periodos, el criterio "Mes asignado por ContpaqI" no se puede calcular (ni en el ISN ni en la cobertura)."""
+        for radios, variable in ((self._radios_de_criterio, self._isn_criterio_var),
+                                 (self._radios_de_criterio_cobertura, self._cobertura_criterio_var)):
+            radios["mes_contpaqi"].configure(state="normal" if habilitado else "disabled")
+            if not habilitado and variable.get() == "mes_contpaqi":
+                variable.set(CRITERIOS_ISN[0][0])
 
     def _llenar_ejercicios_isn(self, ejercicios):
         """Años disponibles para el ISN; siempre incluye el que está elegido para no perder el default."""
@@ -925,7 +1810,11 @@ class App:
 
     # ---- lista de raya: tipo -> ejercicio -> periodo ----
     def _id_tipo_periodo_elegido(self):
-        posicion = self.periodo_tipo_combo.current()
+        return self._id_del_tipo_en_combo(self.periodo_tipo_combo)
+
+    def _id_del_tipo_en_combo(self, combo):
+        """Id del tipo de periodo elegido en un combo de tipos (el de la cobertura o el del comparativo); None si no hay."""
+        posicion = combo.current()
         if self._tipos_periodo is None or posicion < 0:
             return None
         return self._id_para_json(self._tipos_periodo.iloc[posicion]["Id"])
@@ -947,17 +1836,23 @@ class App:
         if not self._solicitud_vigente("ejercicios", numero):
             return
         self.periodo_ejercicio_combo["values"] = [str(e) for e in ejercicios]
-        self.periodo_combo["values"] = ()
-        self.periodo_combo.set("")
+        self._vaciar_combos_de_periodo()
         self._periodos = None
         if not ejercicios:
             self.periodo_ejercicio_combo.set("")
             self._update_default_filename()
             return
-        # Los ejercicios vienen del más reciente al más antiguo; se prefiere el año en curso.
-        anio_actual = datetime.date.today().year
-        self.periodo_ejercicio_combo.current(ejercicios.index(anio_actual) if anio_actual in ejercicios else 0)
+        # Los ejercicios vienen del más reciente al más antiguo; se prefiere el año en curso (o, en
+        # "Mes completo", el del mes anterior: en enero el mes a revisar es diciembre del año pasado).
+        preferido = self._mes_anterior_al_actual()[0] if self._cobertura_modo_var.get() == COBERTURA_MES else datetime.date.today().year
+        self.periodo_ejercicio_combo.current(ejercicios.index(preferido) if preferido in ejercicios else 0)
         self._al_elegir_ejercicio_periodo()
+
+    def _vaciar_combos_de_periodo(self):
+        """Los combos Periodo / Desde / Hasta comparten la lista de periodos del tipo+ejercicio."""
+        for combo in (self.periodo_combo, self.periodo_hasta_combo):
+            combo["values"] = ()
+            combo.set("")
 
     def _al_elegir_ejercicio_periodo(self):
         """Ejercicio elegido: trae los periodos del tipo+año en un hilo."""
@@ -977,10 +1872,13 @@ class App:
         if not self._solicitud_vigente("periodos", numero):
             return
         self._periodos = periodos
-        self.periodo_combo["values"] = list(periodos["Etiqueta"])
+        # Un periodo / Desde / Hasta: los tres combos ofrecen los mismos periodos y arrancan en el sugerido.
+        for combo in (self.periodo_combo, self.periodo_hasta_combo):
+            combo["values"] = list(periodos["Etiqueta"])
         sugerido = catalogos_nomina.periodo_sugerido(periodos)
         if sugerido is not None:
-            self.periodo_combo.current(list(periodos["IdPeriodo"]).index(sugerido))
+            for combo in (self.periodo_combo, self.periodo_hasta_combo):
+                combo.current(list(periodos["IdPeriodo"]).index(sugerido))
         self._update_default_filename()
 
     def _al_elegir_periodo(self):
@@ -1125,6 +2023,7 @@ class App:
         self._texto_a_base_de_datos = {}
         self._limpiar_departamentos()
         self._limpiar_catalogos_de_periodos()
+        self._actualizar_vista_del_logo()
         self._set_step(PASO_SERVIDOR)
 
     def _al_terminar_de_editar_acceso(self):
@@ -1398,6 +2297,7 @@ class App:
         self._limpiar_catalogos_de_periodos()
         self._guardar_acceso_actual(self._obtener_base_de_datos_elegida())
         self._update_default_filename(reemplazar_carpeta=True)
+        self._actualizar_vista_del_logo()
         self._load_departments()
         self._cargar_catalogos_de_periodos()
 
@@ -1450,6 +2350,7 @@ class App:
             self._validar_antes_de_generar(db, file_path)
             ids_departamento = self._ids_de_departamentos_elegidos()
             opciones = self._armar_opciones(ids_departamento)
+            opciones.update(self._opciones_de_encabezado(server, db))
             memoria_extra = self._armar_memoria_extra_del_reporte(opciones)
         except OpcionesInvalidasError as problema:
             self._log(str(problema), "warning")
@@ -1511,27 +2412,36 @@ class App:
     def _armar_opciones(self, ids_departamento):
         """
         Diccionario 'opciones' que recibe el generador: los departamentos (aplican a todos
-        los reportes) más lo propio del reporte elegido.
+        los reportes) más lo que aporta cada panel que el reporte elegido usa (ver la tabla
+        PANELES_DE_FILTROS: cada panel sabe leer sus propios widgets).
         """
-        constructores_de_opciones = {
-            "trabajadores": self._opciones_de_trabajadores,
-            "lista_de_raya": self._opciones_de_lista_de_raya,
-            "isn_mensual": self._opciones_de_isn_mensual,
-            "validacion_datos": dict,
-        }
         opciones = {"ids_departamento": ids_departamento}
-        opciones.update(constructores_de_opciones[self._reporte_id]())
+        filtros_del_reporte = self._filtros_del_reporte_elegido()
+        for panel in PANELES_DE_FILTROS:
+            if panel.clave in filtros_del_reporte:
+                opciones.update(getattr(self, panel.leer_opciones)())
         return opciones
+
+    def _opciones_de_encabezado(self, servidor, base_de_datos):
+        """Logo y nombre de la empresa para el encabezado de TODOS los reportes (si faltan, el generador usa la BD)."""
+        opciones = {"ruta_logo": logos.ruta_logo_de_empresa(servidor, base_de_datos)}
+        nombre = self._nombre_de_empresa_conocido(base_de_datos)
+        if nombre:
+            opciones["nombre_empresa"] = nombre
+        return opciones
+
+    def _nombre_de_empresa_conocido(self, base_de_datos):
+        """Nombre de la empresa que el servidor reportó para esa BD; None si solo se conoce el nombre de la BD."""
+        for empresa in self._empresas_descubiertas:
+            if empresa.nombre_bd == base_de_datos and empresa.nombre_empresa != empresa.nombre_bd:
+                return empresa.nombre_empresa
+        return None
 
     def _opciones_de_trabajadores(self):
         return {"solo_activos": self._filter_active}
 
-    def _opciones_de_lista_de_raya(self):
-        periodo = self._periodo_elegido()
-        if periodo is None:
-            raise OpcionesInvalidasError("Elige el tipo de periodo, el ejercicio y el periodo de la lista de raya (Paso 4).")
+    def _opciones_de_agrupacion(self):
         return {
-            "id_periodo": int(periodo["IdPeriodo"]),
             "agrupar_por": OPCIONES_DE_AGRUPACION[self.agrupar_combo.get()],
             "incluir_obligaciones": bool(self._incluir_obligaciones_var.get()),
         }
@@ -1553,7 +2463,7 @@ class App:
         }
 
     def _leer_tasa_isn(self):
-        """Tasa ISN en porcentaje (3.0 = 3%); None si el campo está vacío (= usar la tasa efectiva de ContpaqI)."""
+        """Tasa ISN en porcentaje (3.0 = 3%); None si el campo está vacío (= el generador usa 3%, la de Jalisco)."""
         texto = self.isn_tasa_entry.get().strip().replace(",", ".")
         if not texto:
             return None
@@ -1561,22 +2471,22 @@ class App:
             tasa = float(texto)
         except ValueError:
             raise OpcionesInvalidasError("La tasa del ISN debe ser un número, por ejemplo 3 o 2.5 "
-                                         "(o déjala vacía para usar la tasa que calculó ContpaqI).") from None
+                                         "(o déjala vacía para usar 3, la de Jalisco).") from None
         if not 0 <= tasa <= 100:
             raise OpcionesInvalidasError("La tasa del ISN debe estar entre 0 y 100 (es un porcentaje).")
         return tasa
 
     def _armar_memoria_extra_del_reporte(self, opciones):
         """
-        Lo que este reporte debe recordar de la empresa además de carpeta y departamentos:
-        la lista de raya, su tipo de periodo; el ISN, la tasa SOLO si el usuario tecleó una
-        (si estaba vacío se pidió "la de ContpaqI" y no hay nada que recordar).
+        Lo que este reporte debe recordar de la empresa además de carpeta y departamentos: cada
+        panel que el reporte usa aporta lo suyo (la cobertura, el tipo de periodo; el ISN, la tasa...).
         """
-        if self._reporte_id == "lista_de_raya":
-            return {"ultimo_tipo_periodo": self._id_tipo_periodo_elegido()}
-        if self._reporte_id == "isn_mensual" and opciones.get("tasa_isn") is not None:
-            return {"tasa_isn": opciones["tasa_isn"]}
-        return {}
+        memoria = {}
+        filtros_del_reporte = self._filtros_del_reporte_elegido()
+        for panel in PANELES_DE_FILTROS:
+            if panel.leer_memoria and panel.clave in filtros_del_reporte:
+                memoria.update(getattr(self, panel.leer_memoria)(opciones))
+        return memoria
 
     @staticmethod
     def _id_para_json(id_departamento):
@@ -1607,6 +2517,10 @@ class App:
     def _escribir_resultado_en_log(self, resultado, file_path):
         """Resumen (cifras para cuadrar contra ContpaqI) y advertencias (en amarillo) del generador."""
         self._log(f"Reporte generado: {file_path}", "success")
+        for ruta_adicional in resultado.archivos_adicionales:
+            # Algunos generadores (dispersión) ya mencionan su archivo en el resumen: no se repite.
+            if not any(ruta_adicional in linea for linea in resultado.resumen):
+                self._log(f"Archivo adicional: {ruta_adicional}", "success")
         for linea in resultado.resumen:
             self._log(linea, "info")
         for advertencia in resultado.advertencias:
@@ -1621,12 +2535,25 @@ class App:
 
         texto = (f"Exportacion exitosa\n\nReporte: {obtener_reporte(reporte_id).nombre_visible}\n"
                  f"Trabajadores: {resultado.trabajadores}\nArchivo: {file_path}")
+        if resultado.archivos_adicionales:
+            texto += "\n\nArchivos adicionales:\n" + "\n".join(resultado.archivos_adicionales)
         if resultado.advertencias:
             texto += f"\n\nAdvertencias: {len(resultado.advertencias)} (están en el log)"
         messagebox.showinfo("Listo ✅", texto)
 
         if messagebox.askyesno("¿Abrir?", "¿Abrir el Excel ahora?"):
-            os.startfile(file_path)
+            self._abrir_en_el_explorador(file_path)
+        # Con archivos extra (el CSV de la dispersión) conviene poder llegar a la carpeta de un clic.
+        if resultado.archivos_adicionales and messagebox.askyesno(
+                "¿Abrir la carpeta?", "Se generaron archivos adicionales junto al Excel.\n¿Abrir la carpeta donde quedaron?"):
+            self._abrir_en_el_explorador(os.path.dirname(os.path.abspath(file_path)))
+
+    def _abrir_en_el_explorador(self, ruta):
+        """Abre un archivo o carpeta con el programa de Windows; si falla solo avisa en el log (el reporte ya se generó)."""
+        try:
+            os.startfile(ruta)
+        except OSError as error:
+            self._log(f"No se pudo abrir {ruta}: {error}", "warning")
 
     def _on_error(self, error):
         """

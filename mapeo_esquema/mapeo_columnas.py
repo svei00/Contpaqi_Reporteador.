@@ -26,6 +26,10 @@ CANDIDATOS_TABLAS = {
     "conceptos": ["nom10004", "NomConcepto"],
     "movimientos_historicos": ["nom10007", "NomMovtoPDOHist", "NomMovimientosHistorico"],
     "movimientos_actuales": ["nom10008", "NomMovtoPDO", "NomMovimientos"],
+    # Catálogo de bancos (iteración 2, dispersión bancaria): opcional. Si el empleado guarda el
+    # banco como número (id), esta tabla permite mostrar el nombre; si no existe, se muestra el id.
+    # Nombres tomados de la especificación; sin BD real no están verificados.
+    "bancos": ["nom10036", "NomBanco", "nombanco"],
 }
 
 _COLUMNAS_MOVIMIENTOS = {
@@ -62,11 +66,15 @@ CANDIDATOS_COLUMNAS = {
         "id_departamento": ["iddepartamento", "ciddepartamento"],
         "id_tipo_periodo": ["idtipoperiodo"],
         "tipo_contrato": ["tipocontrato"],
-        "fecha_alta": ["fechaalta"],
-        # Opcionales para el futuro (recibos / dispersión).
-        "banco": ["bancopagoelectronico"],
-        "cuenta": ["cuentapagoelectronico"],
-        "clabe": ["clabeinterbancaria"],
+        "fecha_alta": ["fechaalta", "fechaingreso"],
+        # Fecha de baja y de reingreso: la usa el reporte de altas y bajas. Si no existen, ese
+        # reporte se apoya en el estado del empleado y avisa que no puede ubicar la fecha.
+        "fecha_baja": ["fechabaja"],
+        "fecha_reingreso": ["fechareingreso"],
+        # Datos bancarios para la dispersión: banco puede ser un id numérico o un nombre.
+        "banco": ["bancopagoelectronico", "idbanco"],
+        "cuenta": ["cuentapagoelectronico", "numerocuenta"],
+        "clabe": ["clabeinterbancaria", "clabe"],
     },
     "departamentos": {
         "id": ["iddepartamento", "ciddepartamento"],
@@ -99,6 +107,10 @@ CANDIDATOS_COLUMNAS = {
     },
     "movimientos_historicos": _COLUMNAS_MOVIMIENTOS,
     "movimientos_actuales": _COLUMNAS_MOVIMIENTOS,
+    "bancos": {
+        "id": ["idbanco", "cidbanco", "id"],
+        "nombre": ["nombrebanco", "nombre", "descripcion", "cnombrebanco", "banco"],
+    },
 }
 
 MENSAJE_DIAGNOSTICO = ("Corre `python -m herramientas.diagnostico_esquema` para ver cómo "

@@ -31,30 +31,32 @@ from acceso_datos.introspeccion import obtener_nombre_empresa
 from exportacion.estilos_excel import (
     AMARILLO_ENTRADA, FONDO_TOTAL, FORMATO_IMPORTE, ajustar_ancho_automatico, color_de_banda,
     estilizar_celda_de_datos, estilizar_encabezado, relleno_solido)
-from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_hora, formatear_fecha_numerica
+from exportacion.encabezado_reporte import acomodar_encabezados_del_libro, escribir_encabezado_reporte
+from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_hora
 from mapeo_esquema.mapeo_columnas import EsquemaNominas
-from reportes.catalogos_nomina import calcular_limites_del_mes, consultar_periodos_que_tocan_el_mes
+from reportes.catalogos_nomina import consultar_periodos_que_tocan_el_mes
+# Los criterios de asignación de periodos a un mes (y asignar_periodos_al_mes) viven ahora en
+# reportes/datasets/cobertura.py, porque también los usa la cobertura "mes completo" de la lista
+# de raya. Se importan aquí con los mismos nombres para que quien los pida a este módulo siga igual.
+from reportes.datasets.cobertura import (  # noqa: F401  (re-exportados a propósito)
+    CRITERIO_FECHA_FIN, CRITERIO_MES_CONTPAQI, CRITERIO_PROPORCIONAL, NOMBRES_DE_CRITERIO,
+    asignar_periodos_al_mes)
 from reportes.datasets.empleados import consultar_empleados
 from reportes.datasets.movimientos import consultar_movimientos
 from reportes.registro import ResultadoReporte
 
-CRITERIO_FECHA_FIN = "fecha_fin"
-CRITERIO_MES_CONTPAQI = "mes_contpaqi"
-CRITERIO_PROPORCIONAL = "proporcional"
-NOMBRES_DE_CRITERIO = {
-    CRITERIO_FECHA_FIN: "Fecha fin del periodo dentro del mes",
-    CRITERIO_MES_CONTPAQI: "Mes asignado por ContpaqI",
-    CRITERIO_PROPORCIONAL: "Proporcional por días naturales",
-}
+# ContpaqI puede traer el ISN PARTIDO en varios conceptos de tipo 'O' (por ejemplo uno de 2% y
+# otro de 1%, o un "2% Impuesto estatal" que en realidad calcula 3%). Por eso se detectan TODOS los
+# conceptos de obligación cuya descripción coincida con este patrón y se SUMAN. El texto se compara
+# sin acentos y sin distinguir mayúsculas (por eso aquí no hay [oó]).
+PATRON_CONCEPTO_ISN = r"impuesto estatal|sobre nomina|\bisn\b|impuesto nomina|educacion|asistencia"
 
-# El concepto de ISN de ContpaqI se detecta entre las obligaciones (tipo 'O') por su
-# descripción. Ojo: en la empresa de Svei se llama "2% Impuesto estatal" pero calcula
-# 3% de las percepciones; por eso el reporte muestra la TASA EFECTIVA y no se fía del nombre.
-PATRON_CONCEPTO_ISN = r"impuesto estatal|sobre nomina|\bisn\b|impuesto nomina"
-
-# Si ContpaqI no tiene concepto de ISN no hay tasa efectiva que deducir. No se hardcodea
-# la tasa de ningún estado: la fija la Ley de Ingresos de cada año; esto es solo punto de partida.
+# Jalisco cobra 3% de ISN. Es el punto de partida de la celda amarilla (editable: la fija la Ley de
+# Ingresos de cada estado). La tasa EFECTIVA que ContpaqI aplicó ya NO es el valor inicial; se sigue
+# mostrando como dato para que se note cuando ContpaqI calcula con una tasa distinta.
 TASA_ISN_POR_OMISION_PORCENTAJE = 3.00
+# Diferencia mínima (en puntos porcentuales) para avisar que ContpaqI aplicó otra tasa: evita avisar por redondeo.
+TOLERANCIA_DE_TASA_EN_PUNTOS = 0.005
 
 FILA_TASA = 5
 CELDA_TASA = f"$B${FILA_TASA}"
@@ -77,44 +79,6 @@ def es_concepto_de_isn(descripcion: str) -> bool:
     return re.search(PATRON_CONCEPTO_ISN, _sin_acentos_en_minusculas(descripcion)) is not None
 
 
-def _dias_de_traslape(inicio, fin, primer_dia_mes, ultimo_dia_mes) -> int:
-    """Cuántos días del periodo [inicio, fin] caen dentro del mes (0 si ninguno)."""
-    desde = max(pd.Timestamp(inicio), pd.Timestamp(primer_dia_mes))
-    hasta = min(pd.Timestamp(fin), pd.Timestamp(ultimo_dia_mes))
-    return max((hasta - desde).days + 1, 0)
-
-
-def asignar_periodos_al_mes(df_periodos: pd.DataFrame, ejercicio: int, mes: int,
-                            criterio: str) -> pd.DataFrame:
-    """Agrega al DataFrame de periodos: DiasPeriodo, DiasEnMes, Incluido (bool) y Factor.
-
-    Factor es la fracción del periodo que se atribuye al mes: 1 o 0 con los criterios
-    1 y 2; DiasEnMes/DiasPeriodo con el proporcional.
-    Columnas requeridas: FechaInicio, FechaFin, Mes, Ejercicio.
-    """
-    primer_dia, ultimo_dia = calcular_limites_del_mes(ejercicio, mes)
-    resultado = df_periodos.copy()
-    resultado["FechaInicio"] = pd.to_datetime(resultado["FechaInicio"])
-    resultado["FechaFin"] = pd.to_datetime(resultado["FechaFin"])
-    resultado["DiasPeriodo"] = (resultado["FechaFin"] - resultado["FechaInicio"]).dt.days + 1
-    resultado["DiasEnMes"] = [_dias_de_traslape(i, f, primer_dia, ultimo_dia)
-                              for i, f in zip(resultado["FechaInicio"], resultado["FechaFin"])]
-
-    if criterio == CRITERIO_FECHA_FIN:
-        resultado["Incluido"] = [(primer_dia <= f.date() <= ultimo_dia) for f in resultado["FechaFin"]]
-        resultado["Factor"] = resultado["Incluido"].astype(float)
-    elif criterio == CRITERIO_MES_CONTPAQI:
-        resultado["Incluido"] = [(m == mes and e == ejercicio)
-                                 for m, e in zip(resultado["Mes"], resultado["Ejercicio"])]
-        resultado["Factor"] = resultado["Incluido"].astype(float)
-    elif criterio == CRITERIO_PROPORCIONAL:
-        resultado["Incluido"] = resultado["DiasEnMes"] > 0
-        resultado["Factor"] = resultado["DiasEnMes"] / resultado["DiasPeriodo"]
-    else:
-        raise ValueError(f"Criterio de asignación desconocido: {criterio!r}")
-    return resultado
-
-
 def calcular_base_e_isn_por_periodo(df_movimientos: pd.DataFrame) -> pd.DataFrame:
     """Por IdPeriodo: BaseCompleta (total percepciones) e IsnContpaqi (suma del concepto de ISN).
 
@@ -135,6 +99,46 @@ def calcular_tasa_efectiva_porcentaje(isn_contpaqi: float, base: float) -> float
     if not base or not isn_contpaqi:
         return None
     return round(isn_contpaqi / base * 100, 2)
+
+
+def detallar_conceptos_de_isn(movimientos_ponderados: pd.DataFrame) -> pd.DataFrame:
+    """Una fila por concepto de ISN de ContpaqI: NumeroConcepto, DescripcionConcepto, ImporteMes.
+
+    Sirve para el bloque "Conceptos de ISN en ContpaqI": si ContpaqI partió el ISN en varios
+    conceptos (2% + 1%) se ve cada uno y cuánto aporta a la tasa total.
+    """
+    es_isn = [(t == "O" and es_concepto_de_isn(d)) for t, d in
+              zip(movimientos_ponderados["TipoConcepto"], movimientos_ponderados["DescripcionConcepto"])]
+    del_isn = movimientos_ponderados[es_isn]
+    agrupado = (del_isn.groupby(["NumeroConcepto", "DescripcionConcepto"], as_index=False)["ImporteMes"]
+                .sum().sort_values("NumeroConcepto"))
+    return agrupado[agrupado["ImporteMes"].round(2) != 0].reset_index(drop=True)
+
+
+def formatear_pesos(importe: float) -> str:
+    """'$40.00' o '-$20.00' (el signo va antes del $, como se lee en español)."""
+    signo = "-" if round(importe, 2) < 0 else ""
+    return f"{signo}${abs(importe):,.2f}"
+
+
+def advertir_si_la_tasa_no_coincide(isn_contpaqi: float, base: float, tasa_porcentaje: float) -> list[str]:
+    """Avisos sobre el ISN de ContpaqI frente a la tasa que se usa para calcular.
+
+    - Sin ningún concepto de ISN con importe: avisa que no hay contra qué comparar.
+    - Con conceptos pero cuya suma de tasas implícitas (importe / base) no es la tasa elegida
+      (p. ej. ContpaqI aplicó 2% y Jalisco cobra 3%): avisa con la diferencia en pesos, que es
+      lo que importa: ISN calculado a la tasa elegida MENOS ISN que calculó ContpaqI.
+    """
+    if not isn_contpaqi:
+        return ["No se encontró un concepto de ISN con importe entre las obligaciones; "
+                f"se usa la tasa {tasa_porcentaje:.2f}% como punto de partida (editable en la celda amarilla)."]
+    tasa_aplicada = calcular_tasa_efectiva_porcentaje(isn_contpaqi, base)
+    if tasa_aplicada is None or abs(tasa_aplicada - tasa_porcentaje) <= TOLERANCIA_DE_TASA_EN_PUNTOS:
+        return []
+    diferencia_en_pesos = round(base * tasa_porcentaje / 100, 2) - isn_contpaqi
+    quien_fija_la_tasa = "Jalisco" if tasa_porcentaje == TASA_ISN_POR_OMISION_PORCENTAJE else "la tasa elegida"
+    return [f"ContpaqI aplicó {tasa_aplicada:.2f} %; {quien_fija_la_tasa} es {tasa_porcentaje:.2f} %. "
+            f"Diferencia: {formatear_pesos(diferencia_en_pesos)}"]
 
 
 @dataclass
@@ -185,22 +189,35 @@ def _escribir_celdas(hoja, fila: int, valores: list, color: str, formatos: list 
                                  formato_numero=formato, **estilo)
 
 
-def _escribir_titulos_de_hoja_isn(hoja, encabezado: EncabezadoIsn, criterio: str, tasa_porcentaje: float):
-    hoja.cell(row=1, column=1, value=f"Impuesto sobre nómina — {NOMBRES_MESES[encabezado.mes - 1]} "
-                                      f"{encabezado.ejercicio}").font = Font(bold=True, size=14, name="Calibri")
-    hoja.cell(row=2, column=1, value=encabezado.empresa).font = Font(bold=True, size=12, name="Calibri")
-    hoja.cell(row=3, column=1, value=f"Generado: {formatear_fecha_hora(encabezado.generado)}").font = Font(
-        size=9, italic=True, name="Calibri")
+def _escribir_titulos_de_hoja_isn(hoja, encabezado: EncabezadoIsn, criterio: str, tasa_porcentaje: float,
+                                 ruta_logo: str | None = None):
+    # Filas 1-4: empresa, título y subtítulos (con logo si hay) las escribe el helper común de
+    # todos los reportes. La fila 5 queda para la tasa y la 6 para el criterio, justo debajo.
+    escribir_encabezado_reporte(
+        hoja, encabezado.empresa,
+        f"Impuesto sobre nómina — {NOMBRES_MESES[encabezado.mes - 1]} {encabezado.ejercicio}",
+        [f"Generado: {formatear_fecha_hora(encabezado.generado)}"], ruta_logo)
     hoja.cell(row=FILA_TASA, column=1, value="Tasa ISN:").font = Font(bold=True, name="Calibri", size=10)
     celda_tasa = hoja.cell(row=FILA_TASA, column=2, value=tasa_porcentaje / 100)
     celda_tasa.number_format = "0.00%"
     celda_tasa.fill = relleno_solido(AMARILLO_ENTRADA)  # celda de entrada: alimenta todas las fórmulas
     celda_tasa.font = Font(bold=True, name="Calibri", size=11)
     hoja.cell(row=FILA_TASA, column=3,
-              value="Editable. La fija la Ley de Ingresos del Estado de cada año.").font = Font(
+              value="Editable. Jalisco: 3%. La fija la Ley de Ingresos del Estado de cada año.").font = Font(
         italic=True, size=9, name="Calibri")
     hoja.cell(row=6, column=1, value="Criterio:").font = Font(bold=True, name="Calibri", size=10)
     hoja.cell(row=6, column=2, value=NOMBRES_DE_CRITERIO[criterio]).font = Font(name="Calibri", size=10)
+
+
+FILA_ADVERTENCIA = 7
+
+
+def _escribir_advertencia_visible(hoja, advertencias: list[str]):
+    """La primera advertencia (la de la tasa, si la hay) se ve en la propia hoja, en rojo, no solo en el log."""
+    if not advertencias:
+        return
+    celda = hoja.cell(row=FILA_ADVERTENCIA, column=1, value="⚠ " + advertencias[0])
+    celda.font = Font(bold=True, color="C00000", name="Calibri", size=10)
 
 
 TITULOS_PERIODOS = ["Tipo de periodo", "Número", "Fecha inicio", "Fecha fin", "Días del periodo",
@@ -237,7 +254,8 @@ def _escribir_tabla_de_periodos(hoja, df_filas: pd.DataFrame, criterio: str) -> 
 
 
 def _escribir_bloque_de_resultados(hoja, primera: int, ultima: int, criterio: str, filas_base: int,
-                                   resumenes: dict[str, ResumenDeCriterio], fila_inicio: int) -> int:
+                                   resumenes: dict[str, ResumenDeCriterio], fila_inicio: int,
+                                   detalle_conceptos_isn: pd.DataFrame) -> int:
     """Bloque final: días, base del mes (SUMIF a la hoja 2), ISN ContpaqI y comparación de criterios."""
     rango_incluido = f"$H${primera}:$H${ultima}"
     columna_dias = "F" if criterio == CRITERIO_PROPORCIONAL else "E"
@@ -267,7 +285,9 @@ def _escribir_bloque_de_resultados(hoja, primera: int, ultima: int, criterio: st
         bold=True, name="Calibri", size=10)
     celda = hoja.cell(row=fila, column=2, value=f"=B{fila_calculado}-B{posiciones['ISN según ContpaqI']}")
     celda.number_format, celda.font = FORMATO_IMPORTE, Font(bold=True, name="Calibri", size=10)
-    return _escribir_tabla_comparativa(hoja, fila + 2, criterio, resumenes)
+    fila_siguiente = _escribir_tabla_comparativa(hoja, fila + 2, criterio, resumenes)
+    return _escribir_bloque_de_conceptos_de_isn(
+        hoja, fila_siguiente + 1, detalle_conceptos_isn, f"$B${posiciones['Base del mes']}")
 
 
 def _escribir_tabla_comparativa(hoja, fila_inicial: int, criterio_elegido: str,
@@ -285,6 +305,32 @@ def _escribir_tabla_comparativa(hoja, fila_inicial: int, criterio_elegido: str,
                          [None, "0", FORMATO_IMPORTE, FORMATO_IMPORTE, FORMATO_IMPORTE])
         fila += 1
     return fila
+
+
+def _escribir_bloque_de_conceptos_de_isn(hoja, fila_inicial: int, detalle: pd.DataFrame, celda_base_del_mes: str) -> int:
+    """Bloque "Conceptos de ISN en ContpaqI": una fila por concepto y su suma.
+
+    La tasa implícita de cada concepto es importe / base del mes; la suma de tasas es la que
+    ContpaqI realmente aplicó. Si no es la tasa de la celda amarilla, el reporte lo avisa arriba.
+    """
+    titulos = ["Conceptos de ISN en ContpaqI", "Número", "Tasa implícita", "Importe"]
+    for columna, titulo in enumerate(titulos, start=1):
+        estilizar_encabezado(hoja.cell(row=fila_inicial, column=columna, value=titulo), ajustar_texto=True)
+    formatos = [None, None, "0.00%", FORMATO_IMPORTE]
+    fila = fila_inicial + 1
+    if detalle.empty:
+        _escribir_celdas(hoja, fila, ["(ContpaqI no tiene conceptos de ISN con importe)", None, None, None], "FFFFFF")
+        return fila + 1
+    primera = fila
+    for numero, concepto in enumerate(detalle.itertuples(index=False), start=1):
+        _escribir_celdas(hoja, fila, [concepto.DescripcionConcepto, int(concepto.NumeroConcepto),
+                                      f"=IF({celda_base_del_mes}=0,0,D{fila}/{celda_base_del_mes})",
+                                      round(float(concepto.ImporteMes), 2)],
+                         color_de_banda(numero), formatos)
+        fila += 1
+    _escribir_celdas(hoja, fila, ["Suma de conceptos de ISN", None, f"=SUM(C{primera}:C{fila - 1})",
+                                  f"=SUM(D{primera}:D{fila - 1})"], FONDO_TOTAL, formatos, negrita=True)
+    return fila + 1
 
 
 def _agrupar_base_por_concepto(movimientos_ponderados: pd.DataFrame) -> pd.DataFrame:
@@ -364,17 +410,11 @@ def _filas_para_tabla_de_periodos(df_asignados: pd.DataFrame, base_isn: pd.DataF
     return unidos.sort_values(["FechaInicio", "IdTipoPeriodo"])
 
 
-def _decidir_tasa_inicial(opciones: dict, resumen_elegido: ResumenDeCriterio, advertencias: list[str]) -> float:
-    """Tasa (en %) que arranca en la celda amarilla: la que pide el usuario, o la efectiva de ContpaqI."""
+def _decidir_tasa_inicial(opciones: dict) -> float:
+    """Tasa (en %) que arranca en la celda amarilla: la que pide el usuario o, si no, la de Jalisco (3%)."""
     if opciones.get("tasa_isn") is not None:
         return float(opciones["tasa_isn"])
-    efectiva = calcular_tasa_efectiva_porcentaje(resumen_elegido.isn_contpaqi, resumen_elegido.base)
-    if efectiva is None:
-        advertencias.append("No se encontró un concepto de ISN con importe entre las obligaciones; "
-                            f"se usa la tasa {TASA_ISN_POR_OMISION_PORCENTAJE:.2f}% como punto de partida "
-                            "(editable en la celda amarilla).")
-        return TASA_ISN_POR_OMISION_PORCENTAJE
-    return efectiva
+    return TASA_ISN_POR_OMISION_PORCENTAJE
 
 
 def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame, df_empleados: pd.DataFrame,
@@ -383,7 +423,8 @@ def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame,
 
     df_periodos: periodos que tocan el mes (columnas de consultar_periodos_que_tocan_el_mes).
     df_movimientos: movimientos de esos periodos (columnas de COLUMNAS_MOVIMIENTOS).
-    opciones: criterio (CRITERIO_*), tasa_isn (% opcional; si falta, la efectiva de ContpaqI).
+    opciones: criterio (CRITERIO_*), tasa_isn (% opcional; si falta, 3% de Jalisco),
+    ruta_logo (opcional; si no existe o está dañado el reporte sale sin logo).
     """
     criterio = opciones.get("criterio", CRITERIO_FECHA_FIN)
     advertencias: list[str] = []
@@ -397,37 +438,44 @@ def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame,
                  for c in NOMBRES_DE_CRITERIO
                  if not (c == CRITERIO_MES_CONTPAQI and df_periodos["Mes"].isna().all())}
     asignados = asignar_periodos_al_mes(df_periodos, encabezado.ejercicio, encabezado.mes, criterio)
-    tasa = _decidir_tasa_inicial(opciones, resumenes[criterio], advertencias)
+    tasa = _decidir_tasa_inicial(opciones)
+    elegido = resumenes[criterio]
+    advertencias += advertir_si_la_tasa_no_coincide(elegido.isn_contpaqi, elegido.base, tasa)
     if asignados[asignados["Incluido"]]["IdTipoPeriodo"].nunique() > 1:
         advertencias.append("Hay varios tipos de periodo incluidos: los 'días totales' suman los días de todos "
                             "ellos (no es un solo calendario).")
 
     ponderados = ponderar_movimientos_por_factor(df_movimientos, asignados)
     base_por_concepto = _agrupar_base_por_concepto(ponderados)
+    detalle_conceptos_isn = detallar_conceptos_de_isn(ponderados)
 
     libro = Workbook()
     hoja = libro.active
     hoja.title = NOMBRE_HOJA_ISN
-    _escribir_titulos_de_hoja_isn(hoja, encabezado, criterio, tasa)
+    _escribir_titulos_de_hoja_isn(hoja, encabezado, criterio, tasa, opciones.get("ruta_logo"))
+    _escribir_advertencia_visible(hoja, advertencias)
     filas = _filas_para_tabla_de_periodos(asignados, resumenes_por_periodo)
     primera, ultima = _escribir_tabla_de_periodos(hoja, filas, criterio)
     filas_base = len(base_por_concepto)
-    _escribir_bloque_de_resultados(hoja, primera, ultima, criterio, max(filas_base, 1), resumenes, ultima + 2)
+    _escribir_bloque_de_resultados(hoja, primera, ultima, criterio, max(filas_base, 1), resumenes, ultima + 2,
+                                   detalle_conceptos_isn)
     ajustar_ancho_automatico(hoja, ancho_maximo=40, fila_inicial=FILA_ENCABEZADO_PERIODOS)
     hoja.column_dimensions["A"].width = 38
     hoja.freeze_panes = f"A{FILA_ENCABEZADO_PERIODOS + 1}"
 
     _escribir_hoja_base_por_concepto(libro, base_por_concepto)
     trabajadores = _escribir_hoja_por_empleado(libro, ponderados, df_empleados)
+    acomodar_encabezados_del_libro(libro)  # con los anchos ya definitivos, el texto no queda bajo el logo
     libro.save(ruta_salida)
 
-    elegido = resumenes[criterio]
     resumen = [f"Criterio: {NOMBRES_DE_CRITERIO[criterio]}", f"Días considerados: {elegido.dias}",
                f"Base del mes: ${elegido.base:,.2f}", f"ISN según ContpaqI: ${elegido.isn_contpaqi:,.2f}",
                f"Tasa usada: {tasa:.2f}%", f"ISN calculado: ${round(elegido.base * tasa / 100, 2):,.2f}"]
     efectiva = calcular_tasa_efectiva_porcentaje(elegido.isn_contpaqi, elegido.base)
     if efectiva is not None:
         resumen.append(f"Tasa efectiva de ContpaqI: {efectiva:.2f}%")
+        resumen.append(f"Diferencia (ISN calculado - ISN ContpaqI): "
+                       f"{formatear_pesos(round(elegido.base * tasa / 100, 2) - elegido.isn_contpaqi)}")
     return ResultadoReporte(filas_exportadas=len(filas), trabajadores=trabajadores,
                             resumen=resumen, advertencias=advertencias)
 
@@ -438,7 +486,8 @@ def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame,
 def generar_isn_mensual(datos_conexion: DatosConexion, base_de_datos: str,
                         ruta_salida: str, opciones: dict) -> ResultadoReporte:
     """opciones: ejercicio, mes (obligatorios); ids_tipos_periodo (lista, opcional = todos),
-    criterio (CRITERIO_*), tasa_isn (% opcional), ids_departamento (lista, opcional)."""
+    criterio (CRITERIO_*), tasa_isn (% opcional, default 3), ids_departamento (lista, opcional),
+    nombre_empresa y ruta_logo (opcionales; los llena la GUI)."""
     if opciones.get("ejercicio") is None or opciones.get("mes") is None:
         raise ValueError("Falta elegir el ejercicio y el mes del ISN.")
     ejercicio, mes = int(opciones["ejercicio"]), int(opciones["mes"])
@@ -454,7 +503,7 @@ def generar_isn_mensual(datos_conexion: DatosConexion, base_de_datos: str,
             conexion, esquema, [int(i) for i in periodos["IdPeriodo"]])
         empleados = consultar_empleados(conexion, esquema, solo_activos=False,
                                         ids_departamento=opciones.get("ids_departamento"))
-        empresa = obtener_nombre_empresa(conexion, base_de_datos)
+        empresa = opciones.get("nombre_empresa") or obtener_nombre_empresa(conexion, base_de_datos)
     finally:
         conexion.close()
 

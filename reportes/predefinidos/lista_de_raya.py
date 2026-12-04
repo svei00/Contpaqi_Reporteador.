@@ -6,7 +6,15 @@ Estructura del archivo (para depurar sin contexto previo):
   2. Plan de columnas: en qué columna cae cada cosa.
   3. Escritura de la hoja "Lista de raya" y de la hoja "Resumen".
   4. construir_libro_lista_de_raya(): une todo SIN base de datos (se prueba con un DataFrame inventado).
-  5. generar_lista_de_raya(): consulta la BD y llama al constructor.
+     construir_libro_lista_de_raya_por_periodo(): lo mismo pero con una hoja por periodo + "Concentrado".
+  5. generar_lista_de_raya(): resuelve la cobertura (un periodo, rango o mes), consulta la BD y
+     llama a uno de los dos constructores.
+
+COBERTURA: la lista puede cubrir un periodo, un rango de periodos o el mes completo. Con varios
+periodos hay dos salidas: "concentrado" (una fila por trabajador con los importes y los días SUMADOS
+de todos los periodos; es lo que se usa para el ISN y la nómina mensual) o "por_periodo" (una hoja por
+periodo más la hoja "Concentrado"). La suma sale sola: el pivote suma los importes de cada empleado y
+concepto, vengan de uno o de varios periodos.
 """
 
 import datetime
@@ -21,22 +29,30 @@ from openpyxl.utils import get_column_letter
 
 from acceso_datos.conexion import DatosConexion, abrir_conexion
 from acceso_datos.introspeccion import obtener_nombre_empresa
+from exportacion.encabezado_reporte import acomodar_encabezados_del_libro, escribir_encabezado_reporte
 from exportacion.estilos_excel import (
     AZUL_ENCABEZADO, FONDO_TOTAL, FORMATO_IMPORTE, GRIS_INFORMATIVO, color_de_banda,
     color_suave_del_azul, configurar_impresion_horizontal, estilizar_celda_de_datos,
     estilizar_encabezado)
-from exportacion.formato_fechas import formatear_fecha_con_mes_abreviado, formatear_fecha_hora
+from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_con_mes_abreviado, formatear_fecha_hora
 from exportacion.formato_nss import agregar_control_nss, escribir_nss_en_fila
 from mapeo_esquema.mapeo_columnas import EsquemaNominas
-from reportes.catalogos_nomina import leer_periodo_por_id
+from reportes.datasets.cobertura import (
+    COBERTURA_EJERCICIO, COBERTURA_MES, ResultadoCobertura, resolver_periodos_de_cobertura_con_conexion,
+    texto_de_numeros_de_periodo)
 from reportes.datasets.empleados import consultar_empleados
 from reportes.datasets.movimientos import consultar_movimientos
 from reportes.registro import ResultadoReporte
 
 NOMBRE_HOJA_PRINCIPAL = "Lista de raya"
 NOMBRE_HOJA_RESUMEN = "Resumen"
+NOMBRE_HOJA_CONCENTRADO = "Concentrado"
 FILA_ENCABEZADO_TABLA = 6
 PRIMERA_FILA_DE_DATOS = 7
+
+# Salida cuando la cobertura trae más de un periodo.
+SALIDA_CONCENTRADO = "concentrado"
+SALIDA_POR_PERIODO = "por_periodo"
 
 AGRUPAR_POR_DEPARTAMENTO = "departamento"
 AGRUPAR_POR_TIPO_CONTRATO = "tipo_contrato"
@@ -74,6 +90,10 @@ class EncabezadoListaDeRaya:
     fecha_inicio: datetime.date
     fecha_fin: datetime.date
     generado: datetime.datetime = field(default_factory=datetime.datetime.now)
+    # Con varios periodos: "Periodos Semanal 44–48 · Ejercicio 2026". Si es None se usa el texto de
+    # un solo periodo ("Periodo Semanal No. 48 · Ejercicio 2026"). En ese caso fecha_inicio/fecha_fin
+    # son las del primer y último periodo cubiertos.
+    texto_periodos: str | None = None
 
 
 @dataclass(frozen=True)
@@ -302,17 +322,16 @@ class UbicacionesEscritas:
     fila_subtotal_por_grupo: dict = field(default_factory=dict)
 
 
-def _escribir_encabezado_del_reporte(hoja, encabezado: EncabezadoListaDeRaya):
-    lineas = [
-        (encabezado.empresa, Font(bold=True, size=14, name="Calibri")),
-        (f"Lista de raya del {formatear_fecha_con_mes_abreviado(encabezado.fecha_inicio)} al "
-         f"{formatear_fecha_con_mes_abreviado(encabezado.fecha_fin)}", Font(bold=True, size=12, name="Calibri")),
-        (f"Periodo {encabezado.nombre_tipo_periodo} No. {encabezado.numero_periodo} · "
-         f"Ejercicio {encabezado.ejercicio}", Font(size=11, name="Calibri")),
-        (f"Generado: {formatear_fecha_hora(encabezado.generado)}", Font(size=9, italic=True, name="Calibri")),
-    ]
-    for fila, (texto, fuente) in enumerate(lineas, start=1):
-        hoja.cell(row=fila, column=1, value=texto).font = fuente
+def _escribir_encabezado_del_reporte(hoja, encabezado: EncabezadoListaDeRaya, ruta_logo: str | None = None):
+    """Filas 1-4: empresa, título y subtítulos con logo, a través del helper común de todos los reportes."""
+    titulo = (f"Lista de raya del {formatear_fecha_con_mes_abreviado(encabezado.fecha_inicio)} al "
+              f"{formatear_fecha_con_mes_abreviado(encabezado.fecha_fin)}")
+    texto_periodos = encabezado.texto_periodos or (
+        f"Periodo {encabezado.nombre_tipo_periodo} No. {encabezado.numero_periodo} · "
+        f"Ejercicio {encabezado.ejercicio}")
+    escribir_encabezado_reporte(
+        hoja, encabezado.empresa, titulo,
+        [texto_periodos, f"Generado: {formatear_fecha_hora(encabezado.generado)}"], ruta_logo)
 
 
 def _escribir_encabezados_de_columnas(hoja, plan: PlanDeColumnas):
@@ -445,11 +464,10 @@ def _aplicar_anchos(hoja, plan: PlanDeColumnas):
         hoja.column_dimensions[plan.letra_de_indice(indice)].width = anchos_por_rol.get(columna.rol, 14)
 
 
-def _preparar_hoja_principal(libro: Workbook, encabezado: EncabezadoListaDeRaya, plan: PlanDeColumnas,
-                             nss_con_guiones: bool):
-    hoja = libro.active
-    hoja.title = NOMBRE_HOJA_PRINCIPAL
-    _escribir_encabezado_del_reporte(hoja, encabezado)
+def _preparar_hoja_principal(libro: Workbook, nombre_hoja: str, encabezado: EncabezadoListaDeRaya,
+                             plan: PlanDeColumnas, nss_con_guiones: bool, ruta_logo: str | None = None):
+    hoja = libro.create_sheet(nombre_hoja)
+    _escribir_encabezado_del_reporte(hoja, encabezado, ruta_logo)
     _escribir_encabezados_de_columnas(hoja, plan)
     # Columna auxiliar oculta con el NSS crudo, justo después de la tabla; el switch Sí/No va
     # en la fila 2, a la derecha de la tabla (donde no estorba al autofiltro).
@@ -473,8 +491,8 @@ def _terminar_hoja_principal(hoja, plan: PlanDeColumnas, ubicaciones: Ubicacione
 # ──────────────────────────────────────────────
 # HOJA RESUMEN
 # ──────────────────────────────────────────────
-def _referencia_a_hoja_principal(letra: str, fila: int) -> str:
-    return f"'{NOMBRE_HOJA_PRINCIPAL}'!{letra}{fila}"
+def _referencia_a_hoja_principal(letra: str, fila: int, nombre_hoja: str = NOMBRE_HOJA_PRINCIPAL) -> str:
+    return f"'{nombre_hoja}'!{letra}{fila}"
 
 
 def _escribir_tabla(hoja, fila_inicial: int, titulos: list[str], filas: list[list]) -> int:
@@ -491,7 +509,8 @@ def _escribir_tabla(hoja, fila_inicial: int, titulos: list[str], filas: list[lis
 
 
 def _filas_resumen_por_concepto(plan: PlanDeColumnas, ubicaciones: UbicacionesEscritas,
-                                pivote: pd.DataFrame, ids_empleado: list) -> list[list]:
+                                pivote: pd.DataFrame, ids_empleado: list,
+                                nombre_hoja: str = NOMBRE_HOJA_PRINCIPAL) -> list[list]:
     nombres_de_tipo = {"percepcion": "Percepción", "deduccion": "Deducción",
                        "informativo": "Informativo", "obligacion": "Obligación"}
     filas = []
@@ -500,7 +519,8 @@ def _filas_resumen_por_concepto(plan: PlanDeColumnas, ubicaciones: UbicacionesEs
             continue
         con_el_concepto = int((pivote.loc[ids_empleado, columna.id_concepto] != 0).sum())
         numero, _, descripcion = columna.titulo.partition(" ")
-        formula = "=" + _referencia_a_hoja_principal(plan.letra_de_indice(indice), ubicaciones.fila_total_general)
+        formula = "=" + _referencia_a_hoja_principal(plan.letra_de_indice(indice), ubicaciones.fila_total_general,
+                                                      nombre_hoja)
         filas.append([(nombres_de_tipo[columna.rol], None), (int(numero), None),
                       (descripcion.replace(" (informativo)", ""), None),
                       (formula, FORMATO_IMPORTE), (con_el_concepto, "0")])
@@ -508,40 +528,44 @@ def _filas_resumen_por_concepto(plan: PlanDeColumnas, ubicaciones: UbicacionesEs
 
 
 def _filas_resumen_por_grupo(plan: PlanDeColumnas, ubicaciones: UbicacionesEscritas,
-                             grupos: list[GrupoDeTrabajadores], roles: list[str]) -> list[list]:
+                             grupos: list[GrupoDeTrabajadores], roles: list[str],
+                             nombre_hoja: str = NOMBRE_HOJA_PRINCIPAL) -> list[list]:
     filas = []
     for grupo in grupos:
         fila_origen = ubicaciones.fila_subtotal_por_grupo.get(grupo.nombre, ubicaciones.fila_total_general)
         celdas = [(grupo.nombre or "Todos", None), (len(grupo.trabajadores), "0")]
-        celdas += [("=" + _referencia_a_hoja_principal(plan.letra_del_rol(rol), fila_origen), FORMATO_IMPORTE)
-                   for rol in roles]
+        celdas += [("=" + _referencia_a_hoja_principal(plan.letra_del_rol(rol), fila_origen, nombre_hoja),
+                    FORMATO_IMPORTE) for rol in roles]
         filas.append(celdas)
     return filas
 
 
 def construir_hoja_resumen(libro: Workbook, plan: PlanDeColumnas, ubicaciones: UbicacionesEscritas,
                            pivote: pd.DataFrame, grupos: list[GrupoDeTrabajadores],
-                           ids_empleado: list, incluir_obligaciones: bool):
+                           ids_empleado: list, incluir_obligaciones: bool,
+                           nombre_hoja_principal: str = NOMBRE_HOJA_PRINCIPAL):
     """Réplica vertical de la sección 'Total General' de ContpaqI, para cuadrar.
 
     Los importes son fórmulas que apuntan a la hoja principal: si alguien corrige
-    una celda allá, el resumen se actualiza.
+    una celda allá, el resumen se actualiza. Con la salida "por periodo" la hoja principal
+    del resumen es "Concentrado" (por eso el nombre se recibe como parámetro).
     """
     hoja = libro.create_sheet(NOMBRE_HOJA_RESUMEN)
     hoja.cell(row=1, column=1, value="Resumen de la lista de raya").font = Font(bold=True, size=14, name="Calibri")
 
     siguiente = _escribir_tabla(
         hoja, 3, ["Tipo", "Número", "Descripción", "Importe total", "Nº de trabajadores con el concepto"],
-        _filas_resumen_por_concepto(plan, ubicaciones, pivote, ids_empleado))
+        _filas_resumen_por_concepto(plan, ubicaciones, pivote, ids_empleado, nombre_hoja_principal))
 
     roles = ["total_percepciones", "total_deducciones", "neto"] + (["total_obligaciones"] if incluir_obligaciones else [])
     titulos = ["Grupo", "Trabajadores", "Total percepciones", "Total deducciones", "Neto"] + \
               (["Total obligaciones"] if incluir_obligaciones else [])
     siguiente = _escribir_tabla(hoja, siguiente + 1, titulos,
-                                _filas_resumen_por_grupo(plan, ubicaciones, grupos, roles))
+                                _filas_resumen_por_grupo(plan, ubicaciones, grupos, roles, nombre_hoja_principal))
 
     total_general = [[("TOTAL GENERAL", None), (len(ids_empleado), "0")]
-                     + [("=" + _referencia_a_hoja_principal(plan.letra_del_rol(rol), ubicaciones.fila_total_general),
+                     + [("=" + _referencia_a_hoja_principal(plan.letra_del_rol(rol), ubicaciones.fila_total_general,
+                                                             nombre_hoja_principal),
                          FORMATO_IMPORTE) for rol in roles]]
     _escribir_tabla(hoja, siguiente + 1, titulos, total_general)
 
@@ -582,21 +606,48 @@ def _lineas_de_resumen_para_el_log(totales: dict, incluir_obligaciones: bool,
     return lineas
 
 
-def construir_libro_lista_de_raya(df_movimientos: pd.DataFrame, df_empleados: pd.DataFrame,
-                                  encabezado: EncabezadoListaDeRaya, opciones: dict,
-                                  ruta_salida: str) -> ResultadoReporte:
-    """Arma el .xlsx a partir de DataFrames (no toca la BD).
+@dataclass
+class ListaEscrita:
+    """Lo que quedó escrito en una hoja de lista de raya, para armar el resumen y el log después."""
+    nombre_hoja: str
+    trabajadores: pd.DataFrame
+    grupos: list[GrupoDeTrabajadores]
+    plan: PlanDeColumnas
+    ubicaciones: UbicacionesEscritas
+    pivote: pd.DataFrame
+    clasificados: ConceptosClasificados
+    advertencias: list[str]
+    incluir_obligaciones: bool
 
-    df_movimientos: columnas de reportes.datasets.movimientos.COLUMNAS_MOVIMIENTOS.
-    df_empleados:   columnas de reportes.datasets.empleados.COLUMNAS_EMPLEADOS.
-    opciones: agrupar_por ('departamento'|'tipo_contrato'|'ninguno'), incluir_obligaciones (bool),
-              nss_con_guiones (bool), ids_departamento (lista; solo afecta a las advertencias).
+    @property
+    def ids_empleado(self) -> list:
+        return list(self.trabajadores["IdEmpleado"])
+
+    def totales(self) -> dict:
+        return calcular_totales(self.pivote, self.clasificados, self.ids_empleado)
+
+    def totales_por_grupo(self) -> list[tuple[str, dict]]:
+        return [(g.nombre, calcular_totales(self.pivote, self.clasificados, list(g.trabajadores["IdEmpleado"])))
+                for g in self.grupos if g.nombre]
+
+
+def _crear_libro_sin_hojas() -> Workbook:
+    """openpyxl crea una hoja 'Sheet' de fábrica; se quita para que TODAS las hojas se creen con nombre."""
+    libro = Workbook()
+    libro.remove(libro.active)
+    return libro
+
+
+def _escribir_lista_en_hoja(libro: Workbook, nombre_hoja: str, df_movimientos: pd.DataFrame,
+                            df_empleados: pd.DataFrame, encabezado: EncabezadoListaDeRaya,
+                            opciones: dict) -> ListaEscrita:
+    """Escribe UNA hoja completa de lista de raya (encabezado, tabla, subtotales y total general).
+
+    Es lo que antes hacía construir_libro_lista_de_raya por dentro; se separó para poder
+    repetirlo una vez por periodo (salida "por periodo") y una más para el concentrado.
     """
     agrupar_por = opciones.get("agrupar_por", AGRUPAR_POR_DEPARTAMENTO)
     incluir_obligaciones = opciones.get("incluir_obligaciones", True)
-    if df_movimientos.empty:
-        raise ValueError("El periodo no tiene movimientos. Verifica el periodo y los departamentos elegidos.")
-
     clasificados = clasificar_conceptos(df_movimientos)
     pivote = pivotear_importes(df_movimientos)
     trabajadores, advertencias = _preparar_trabajadores(df_empleados, pivote, opciones)
@@ -608,9 +659,8 @@ def construir_libro_lista_de_raya(df_movimientos: pd.DataFrame, df_empleados: pd
         clasificados, agrupa_por_departamento=agrupar_por == AGRUPAR_POR_DEPARTAMENTO,
         incluir_obligaciones=incluir_obligaciones))
 
-    libro = Workbook()
     hoja, columna_nss_crudo, control_nss = _preparar_hoja_principal(
-        libro, encabezado, plan, opciones.get("nss_con_guiones", True))
+        libro, nombre_hoja, encabezado, plan, opciones.get("nss_con_guiones", True), opciones.get("ruta_logo"))
     dias_pagados = calcular_dias_pagados(df_movimientos, detectar_concepto_de_sueldo(clasificados.percepciones))
     contexto = ContextoDeEscritura(hoja, plan, pivote, dias_pagados, columna_nss_crudo, control_nss)
 
@@ -618,46 +668,158 @@ def construir_libro_lista_de_raya(df_movimientos: pd.DataFrame, df_empleados: pd
     _escribir_total_general(contexto, ubicaciones, len(trabajadores))
     _aplicar_anchos(hoja, plan)
     _terminar_hoja_principal(hoja, plan, ubicaciones)
+    return ListaEscrita(nombre_hoja, trabajadores, grupos, plan, ubicaciones, pivote, clasificados,
+                        advertencias, incluir_obligaciones)
 
-    ids_empleado = list(trabajadores["IdEmpleado"])
-    construir_hoja_resumen(libro, plan, ubicaciones, pivote, grupos, ids_empleado, incluir_obligaciones)
+
+def _agregar_hoja_resumen(libro: Workbook, lista: ListaEscrita):
+    construir_hoja_resumen(libro, lista.plan, lista.ubicaciones, lista.pivote, lista.grupos, lista.ids_empleado,
+                           lista.incluir_obligaciones, lista.nombre_hoja)
+
+
+def construir_libro_lista_de_raya(df_movimientos: pd.DataFrame, df_empleados: pd.DataFrame,
+                                  encabezado: EncabezadoListaDeRaya, opciones: dict,
+                                  ruta_salida: str) -> ResultadoReporte:
+    """Arma el .xlsx a partir de DataFrames (no toca la BD).
+
+    df_movimientos: columnas de reportes.datasets.movimientos.COLUMNAS_MOVIMIENTOS. Pueden venir
+                    de varios periodos: la hoja resultante es el CONCENTRADO (importes y días sumados).
+    df_empleados:   columnas de reportes.datasets.empleados.COLUMNAS_EMPLEADOS.
+    opciones: agrupar_por ('departamento'|'tipo_contrato'|'ninguno'), incluir_obligaciones (bool),
+              nss_con_guiones (bool), ids_departamento (lista; solo afecta a las advertencias),
+              ruta_logo (opcional; sin logo o con logo dañado el libro sale igual).
+    """
+    if df_movimientos.empty:
+        raise ValueError("El periodo no tiene movimientos. Verifica el periodo y los departamentos elegidos.")
+
+    libro = _crear_libro_sin_hojas()
+    lista = _escribir_lista_en_hoja(libro, NOMBRE_HOJA_PRINCIPAL, df_movimientos, df_empleados, encabezado, opciones)
+    _agregar_hoja_resumen(libro, lista)
+    acomodar_encabezados_del_libro(libro)  # con los anchos ya definitivos, el texto no queda bajo el logo
     libro.save(ruta_salida)
 
-    totales_por_grupo = [(g.nombre, calcular_totales(pivote, clasificados, list(g.trabajadores["IdEmpleado"])))
-                         for g in grupos if g.nombre]
     return ResultadoReporte(
-        filas_exportadas=len(trabajadores), trabajadores=len(trabajadores),
-        resumen=_lineas_de_resumen_para_el_log(
-            calcular_totales(pivote, clasificados, ids_empleado), incluir_obligaciones, totales_por_grupo),
-        advertencias=advertencias)
+        filas_exportadas=len(lista.trabajadores), trabajadores=len(lista.trabajadores),
+        resumen=_lineas_de_resumen_para_el_log(lista.totales(), lista.incluir_obligaciones, lista.totales_por_grupo()),
+        advertencias=lista.advertencias)
+
+
+def _nombre_de_hoja_del_periodo(encabezado: EncabezadoListaDeRaya, nombres_usados: set[str]) -> str:
+    """'Periodo 48'; si ya existe (mismo número en dos ejercicios) se le agrega el año: 'Periodo 1-2027'."""
+    nombre = f"Periodo {encabezado.numero_periodo}"
+    if nombre in nombres_usados:
+        nombre = f"{nombre}-{encabezado.ejercicio}"
+    return nombre
+
+
+def construir_libro_lista_de_raya_por_periodo(
+        df_movimientos: pd.DataFrame, df_empleados: pd.DataFrame,
+        encabezados_por_periodo: list[tuple[int, EncabezadoListaDeRaya]],
+        encabezado_concentrado: EncabezadoListaDeRaya, opciones: dict, ruta_salida: str) -> ResultadoReporte:
+    """Salida "por periodo": una hoja por periodo, luego la hoja "Concentrado" y su "Resumen".
+
+    encabezados_por_periodo: [(id_periodo, encabezado)] en orden de fecha; el id es el IdPeriodo
+    de df_movimientos. Un periodo sin movimientos no genera hoja (se avisa en las advertencias).
+    El "Resumen" describe el concentrado, que es la cifra que se compara contra ContpaqI.
+    """
+    if df_movimientos.empty:
+        raise ValueError("El periodo no tiene movimientos. Verifica el periodo y los departamentos elegidos.")
+
+    libro = _crear_libro_sin_hojas()
+    advertencias: list[str] = []
+    resumen_por_periodo: list[str] = []
+    nombres_usados: set[str] = set()
+    for id_periodo, encabezado in encabezados_por_periodo:
+        movimientos_del_periodo = df_movimientos[df_movimientos["IdPeriodo"] == id_periodo]
+        if movimientos_del_periodo.empty:
+            advertencias.append(f"El periodo {encabezado.numero_periodo} no tiene movimientos; se omitió su hoja.")
+            continue
+        nombre_hoja = _nombre_de_hoja_del_periodo(encabezado, nombres_usados)
+        nombres_usados.add(nombre_hoja)
+        del_periodo = _escribir_lista_en_hoja(libro, nombre_hoja, movimientos_del_periodo, df_empleados,
+                                              encabezado, opciones)
+        advertencias += del_periodo.advertencias
+        totales = del_periodo.totales()
+        resumen_por_periodo.append(f"  {nombre_hoja}: {totales['trabajadores']} trabajador(es), "
+                                   f"neto ${totales['neto']:,.2f}")
+
+    concentrado = _escribir_lista_en_hoja(libro, NOMBRE_HOJA_CONCENTRADO, df_movimientos, df_empleados,
+                                          encabezado_concentrado, opciones)
+    _agregar_hoja_resumen(libro, concentrado)
+    acomodar_encabezados_del_libro(libro)  # con los anchos ya definitivos, el texto no queda bajo el logo
+    libro.save(ruta_salida)
+
+    lineas = _lineas_de_resumen_para_el_log(concentrado.totales(), concentrado.incluir_obligaciones,
+                                            concentrado.totales_por_grupo())
+    return ResultadoReporte(
+        filas_exportadas=len(concentrado.trabajadores), trabajadores=len(concentrado.trabajadores),
+        resumen=lineas + ["Por periodo:"] + resumen_por_periodo,
+        advertencias=advertencias + concentrado.advertencias)
 
 
 # ──────────────────────────────────────────────
 # 5. GENERADOR (usa la BD)
 # ──────────────────────────────────────────────
+def _texto_de_periodos_del_encabezado(cobertura: ResultadoCobertura, opciones: dict) -> str | None:
+    """'Periodos Semanal 44–48 · Ejercicio 2026' (con el mes al frente si la cobertura es un mes); None si es un periodo."""
+    periodos = cobertura.df_periodos
+    if len(periodos) == 1:
+        return None
+    nombre_tipo = str(periodos["NombreTipoPeriodo"].iloc[0]) if "NombreTipoPeriodo" in periodos.columns else ""
+    numeros = texto_de_numeros_de_periodo([int(n) for n in periodos["Numero"]])
+    ejercicios = ", ".join(str(e) for e in sorted({int(e) for e in periodos["Ejercicio"]}))
+    texto = f"Periodos {nombre_tipo} {numeros} · Ejercicio {ejercicios}".replace("  ", " ")
+    if opciones.get("cobertura") == COBERTURA_MES:
+        texto = f"{NOMBRES_MESES[int(opciones['mes']) - 1]} {int(opciones['ejercicio'])} · {texto}"
+    elif opciones.get("cobertura") == COBERTURA_EJERCICIO:
+        texto = f"Acumulado del ejercicio · {texto}"
+    return texto
+
+
+def _encabezado_de_periodos(empresa: str, periodos: pd.DataFrame,
+                            texto_periodos: str | None = None) -> EncabezadoListaDeRaya:
+    """Encabezado que abarca los periodos dados (uno solo: sus datos tal cual; varios: del primero al último)."""
+    primero = periodos.iloc[0]
+    tiene_nombre_del_tipo = "NombreTipoPeriodo" in periodos.columns
+    nombre_tipo = str(primero["NombreTipoPeriodo"]) if tiene_nombre_del_tipo else f"Tipo {int(primero['IdTipoPeriodo'])}"
+    return EncabezadoListaDeRaya(
+        empresa=empresa, nombre_tipo_periodo=nombre_tipo, numero_periodo=int(primero["Numero"]),
+        ejercicio=int(primero["Ejercicio"]), fecha_inicio=periodos["FechaInicio"].min(),
+        fecha_fin=periodos["FechaFin"].max(), texto_periodos=texto_periodos)
+
+
+def _encabezados_por_periodo(empresa: str, cobertura: ResultadoCobertura) -> list[tuple[int, EncabezadoListaDeRaya]]:
+    return [(int(fila["IdPeriodo"]), _encabezado_de_periodos(empresa, cobertura.df_periodos.loc[[indice]]))
+            for indice, fila in cobertura.df_periodos.iterrows()]
+
+
 def generar_lista_de_raya(datos_conexion: DatosConexion, base_de_datos: str,
                           ruta_salida: str, opciones: dict) -> ResultadoReporte:
-    """opciones: id_periodo (obligatorio), ids_departamento (lista, opcional),
-    agrupar_por, incluir_obligaciones, nss_con_guiones."""
-    id_periodo = opciones.get("id_periodo")
-    if id_periodo is None:
+    """opciones: la cobertura (ver reportes.datasets.cobertura: cobertura, id_tipo_periodo, ejercicio,
+    id_periodo, id_periodo_hasta, mes, criterio_mes; si solo viene id_periodo es "un periodo"),
+    salida ("concentrado" por omisión | "por_periodo"), ids_departamento (lista, opcional),
+    agrupar_por, incluir_obligaciones, nss_con_guiones, nombre_empresa y ruta_logo (los llena la GUI)."""
+    if opciones.get("cobertura", "periodo") == "periodo" and opciones.get("id_periodo") is None:
         raise ValueError("Falta elegir el periodo de la lista de raya.")
 
     conexion = abrir_conexion(datos_conexion, base_de_datos)
     try:
         esquema = EsquemaNominas.descubrir(conexion)
-        periodo = leer_periodo_por_id(conexion, esquema, id_periodo)
+        cobertura = resolver_periodos_de_cobertura_con_conexion(conexion, esquema, opciones)
         empleados = consultar_empleados(conexion, esquema, solo_activos=False,
                                         ids_departamento=opciones.get("ids_departamento"))
-        movimientos, advertencias_movimientos = consultar_movimientos(conexion, esquema, [id_periodo])
-        empresa = obtener_nombre_empresa(conexion, base_de_datos)
+        movimientos, advertencias_movimientos = consultar_movimientos(conexion, esquema, cobertura.ids_periodo)
+        empresa = opciones.get("nombre_empresa") or obtener_nombre_empresa(conexion, base_de_datos)
     finally:
         conexion.close()
 
-    encabezado = EncabezadoListaDeRaya(
-        empresa=empresa, nombre_tipo_periodo=periodo["NombreTipoPeriodo"],
-        numero_periodo=int(periodo["Numero"]), ejercicio=int(periodo["Ejercicio"]),
-        fecha_inicio=periodo["FechaInicio"], fecha_fin=periodo["FechaFin"])
-    resultado = construir_libro_lista_de_raya(movimientos, empleados, encabezado, opciones, ruta_salida)
-    resultado.advertencias = advertencias_movimientos + resultado.advertencias
+    encabezado = _encabezado_de_periodos(empresa, cobertura.df_periodos,
+                                         _texto_de_periodos_del_encabezado(cobertura, opciones))
+    if opciones.get("salida") == SALIDA_POR_PERIODO and len(cobertura.ids_periodo) > 1:
+        resultado = construir_libro_lista_de_raya_por_periodo(
+            movimientos, empleados, _encabezados_por_periodo(empresa, cobertura), encabezado, opciones, ruta_salida)
+    else:
+        resultado = construir_libro_lista_de_raya(movimientos, empleados, encabezado, opciones, ruta_salida)
+    resultado.resumen.insert(0, f"Cobertura: {cobertura.descripcion}")
+    resultado.advertencias = advertencias_movimientos + cobertura.advertencias + resultado.advertencias
     return resultado
