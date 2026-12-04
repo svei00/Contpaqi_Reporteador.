@@ -37,6 +37,27 @@
 > Python no puede importar un paquete con guion; esto corrige la Sección 5. Las
 > carpetas que no son código siguen en kebab-case. Se agregó `resources/` al
 > `.gitignore` (exportaciones de ContpaqI de referencia, con PII).
+>
+> **Revisión 5 (2026-12-03):** iteración 2 (`docs/espec-iteracion-2-reportes-y-logo.md`).
+> **Nuevo:** ISN al 3 % (suma de varios conceptos ISN), logo por empresa en todos los
+> reportes (`config/logos.py`, `exportacion/encabezado_reporte.py`), cobertura de periodos
+> (un periodo / rango / mes / ejercicio a la fecha) y 6 reportes (dispersión bancaria con
+> CSV, comparativo, acumulado, altas y bajas, obligaciones patronales, provisión de
+> aguinaldo y vacaciones), **todos con tarjeta y filtros en la GUI**. La GUI agrega un
+> reporte con una línea en `PANELES_DE_FILTROS` (instrucciones al inicio de
+> `contpaqi_exporter.py`); el selector son 10 tarjetas compactas en 3 columnas (descripción
+> en tooltip y en una línea debajo). `_export_done` lista `archivos_adicionales` (CSV) y
+> ofrece abrir la carpeta. El título del encabezado se acomoda según el ancho real del logo
+> (`acomodar_encabezados_del_libro(libro)` antes de `libro.save`). `run.bat` comprueba
+> Python y las librerías (ofrece `pip install -r requirements.txt`).
+> **Pendientes:** (1) layouts fijos por banco (TXT) — solo existe el CSV "genérico";
+> falta el formato oficial del banco de Svei. (2) Columnas sin verificar contra una BD real
+> (se resuelven por candidatos + `EsquemaIncompletoError`; correr
+> `python -m herramientas.diagnostico_esquema`): datos bancarios (banco/cuenta/CLABE y
+> catálogo de bancos), fechas de alta/baja/reingreso, conceptos de obligaciones (tipo `O`) y
+> el criterio "mes asignado por ContpaqI". (3) La provisión es estimación (no sustituye a
+> ContpaqI). (4) La prueba de humo de la GUI vive fuera del repo (scratchpad); las pruebas
+> `tests/test_nombres_sugeridos_gui.py` cubren patrones de nombre y `run.bat`.
 
 ---
 
