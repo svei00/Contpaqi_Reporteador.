@@ -19,6 +19,24 @@
 > Python autoexplicativo + comentarios persistentes, y tabla de mapeo
 > monolito→módulos. (d) `.gitignore` creado como archivo real. Los cambios de
 > esta revisión están marcados con «**[R2]**» en cada sección afectada.
+>
+> **Revisión 3 (2026-07-11):** (a) Fase 0.5 ejecutada (`.gitignore`,
+> `config.json` y `.xlsx` fuera de tracking, `requirements.txt`); ver marca
+> «**[R3]**». (b) La purga destructiva del historial de git se movió al final del
+> roadmap como **Fase 7**, a propósito, para correrla cuando el árbol de trabajo
+> ya esté limpio de secretos. (c) Nueva **Decisión 6** (Sección 3) + **Fase 6.5**
+> (Sección 9): versionado SemVer, entrega de actualizaciones y licencia —
+> documentado pero **NO se implementa** hasta vender la primera licencia externa.
+>
+> **Revisión 4 (2026-12-03, Opus):** iteración adelantada a petición de Svei —
+> **Lista de raya horizontal, ISN mensual, Validación de datos, NSS con/sin
+> guiones, login con memoria del último acceso + keyring** — especificada en
+> `docs/espec-iteracion-lista-raya.md`. Toma piezas de las Fases 1, 2 y 3 sin
+> esperar la Fase 4 (PySide6). Introduce la **Decisión 7**: las carpetas que son
+> paquetes Python van en **snake_case** (`acceso_datos/`, `reportes/`…), porque
+> Python no puede importar un paquete con guion; esto corrige la Sección 5. Las
+> carpetas que no son código siguen en kebab-case. Se agregó `resources/` al
+> `.gitignore` (exportaciones de ContpaqI de referencia, con PII).
 
 ---
 
@@ -29,8 +47,8 @@
 2. **Sección 2** — Lo que Svei confirmó sobre alcance y visión. Esto
    reencuadró el proyecto: de "auditar un exportador de un reporte" a
    "diseñar un motor de reportes de nómina escalable".
-3. **Sección 3** — Las 5 decisiones de arquitectura (Fases 1–5), ya
-   resueltas, con justificación.
+3. **Sección 3** — Las 6 decisiones de arquitectura (Fases 1–5 + Decisión 6 de
+   comercialización), ya resueltas, con justificación.
 4. **Sección 4** — Catálogo de reportes propuesto (~35 reportes).
 5. **Sección 5** — Arquitectura de módulos objetivo.
 6. **Sección 6** — Generador de recibos personalizable + subcontratados.
@@ -216,7 +234,7 @@ sobre el diseño:
 
 ---
 
-## 3. Las 5 decisiones de arquitectura (Fases 1–5), resueltas
+## 3. Las 6 decisiones de arquitectura, resueltas
 
 ### Decisión 1 (Fase 1) — Perfiles multi-empresa aislados + credenciales en Windows Credential Manager
 
@@ -395,6 +413,62 @@ no soporta transparencia real en rellenos.
 usan ContpaqI. El costo marginal de varios temas es bajo (son datos, no
 código) y el slot de marca blanca es lo que vuelve la app vendible. Se invierte
 en la arquitectura del branding, no en pulir cada tema a mano.
+
+### Decisión 6 (Fase tardía) — Versionado, entrega de actualizaciones y licencia
+
+**Qué:** definir cómo se numeran las versiones, cómo llegan las correcciones y
+mejoras al cliente, y cómo se relaciona eso con el periodo de licencia. **No se
+implementa mientras la app sea de uso interno de Svei** — se activa cuando se
+venda la primera licencia a un despacho externo (ese es el disparador).
+
+**Por qué diferirlo:** versionar, publicar un `version.json` y chequear updates
+no aporta nada mientras el único usuario es Svei (él ya tiene el código más
+reciente en su repo). Solo cobra sentido cuando hay una copia distribuida "allá
+afuera" que necesita enterarse de que salió una corrección.
+
+**Modelo de versionado — SemVer (`MAYOR.MENOR.PARCHE`, ej. `1.4.2`):**
+
+| Cambio | Ejemplo | Qué es | ¿Incluido en la licencia vigente? |
+|--------|---------|--------|-----------------------------------|
+| **PARCHE** | `1.4.2 → 1.4.3` | Corrección de bug, sin features nuevas | Sí, siempre |
+| **MENOR** | `1.4.3 → 1.5.0` | Reporte/función nueva, compatible hacia atrás | Sí, dentro del periodo |
+| **MAYOR** | `1.5.0 → 2.0.0` | Cambio que rompe compatibilidad (p. ej. el formato de `profiles.json` cambia y los perfiles viejos ya no cargan) | Decisión comercial: compra nueva o upgrade con descuento |
+
+Analogía: DaVinci Resolve `20.3 → 20.4` sería MENOR (gratis); `20.3 → 21` es
+MAYOR (upgrade, potencialmente pago). Blackmagic regala parches y menores dentro
+de una versión mayor.
+
+**Política recomendada para vender:** parches y menores **gratis mientras la
+licencia esté vigente**; versión mayor = compra nueva o upgrade con descuento.
+Nunca cobrar por corregir un bug propio dentro del periodo — eso destruye
+confianza. Sí monetizar los saltos grandes de valor (versión mayor).
+
+**Cómo resuelve el escenario "bug reportado → corregido dentro de la licencia":**
+el despacho reporta el bug → se corrige y sube de `1.4.2` a `1.4.3` (parche) →
+por ser parche y estar dentro del año de licencia, llega **gratis** → se entrega
+por el mecanismo de actualización (abajo).
+
+**Entrega de actualizaciones — tres niveles (implementar por etapas):**
+- **Nivel 1 — Manual (arranque):** empaquetar con **PyInstaller** + instalador
+  **Inno Setup** (`.exe`) y enviarlo. Cero infraestructura; suficiente para los
+  primeros despachos.
+- **Nivel 2 — Aviso de actualización (diseñar la costura desde ya):** al abrir,
+  la app consulta un `version.json` en una URL propia (o GitHub Releases),
+  compara con su versión local y, si hay una nueva, muestra un aviso con el link
+  de descarga. **No auto-instala, solo avisa.** Barato y suficiente.
+- **Nivel 3 — Auto-update completo:** descarga e instala solo. Overkill hoy;
+  dejar la costura, no construirlo.
+
+**Piezas de arquitectura que introduce (pequeñas, encajan en los módulos de la
+Sección 5):**
+- `version.py` con una constante `__version__` — **única fuente de verdad** de
+  la versión.
+- `CHANGELOG.md` mantenido por SemVer.
+- `config/licencia.py` — guarda la vigencia de la licencia ("actualizaciones
+  incluidas hasta <fecha>"); hermano de `credenciales.py`. Cualquier clave de
+  licencia se guarda en `keyring`, **nunca** en texto plano (misma regla que la
+  Decisión 1).
+- `config/actualizaciones.py` — el chequeo del Nivel 2 contra `version.json`.
 
 ---
 
@@ -765,6 +839,17 @@ valores verificados de la Sección 7.3.
 **Fase 6 (futuro, no diseñar a detalle aún) — Contabilidad / lanzador
 ContpaqI.** Enchufar categoría contable o botón "abrir en ContpaqI" por la
 costura de la Decisión 2, si Svei lo pide.
+
+**Fase 6.5 (se activa al vender la primera licencia externa) — Versionado,
+entrega de actualizaciones y licencia (Decisión 6).**
+Implementar por niveles: `version.py` + `CHANGELOG.md` + empaquetado
+PyInstaller/Inno Setup (Nivel 1); luego el aviso de actualización contra
+`version.json` (Nivel 2); `config/licencia.py` con la vigencia. **No hacer nada
+mientras la app sea de uso interno de Svei.**
+Criterio de salida: una copia distribuida detecta que salió una versión nueva y
+avisa al usuario; un parche de corrección de bug llega al despacho sin costo
+dentro de su licencia vigente; ninguna clave de licencia se guarda en texto
+plano.
 
 **Fase 7 (ÚLTIMA — acción destructiva sobre el historial de git).**
 [R3] Purgar del historial de git la contraseña `Compac1` commiteada en

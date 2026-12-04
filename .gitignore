@@ -47,3 +47,8 @@ ENV/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# --- Material de referencia local (exportaciones de ContpaqI con PII) ---
+# resources/ guarda ejemplos como "Lista de raya.xls" que se usan solo como
+# referencia de formato; contienen nombres, RFC, CURP y NSS reales.
+resources/
