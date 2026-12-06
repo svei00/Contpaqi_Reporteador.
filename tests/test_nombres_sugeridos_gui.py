@@ -72,11 +72,25 @@ def test_cada_reporte_del_catalogo_tiene_su_nombre_y_sus_paneles_existen():
     assert {reporte.id for reporte in gui.CATALOGO_REPORTES} <= set(sugeridos)
 
 
-def test_run_bat_sigue_lanzando_la_aplicacion_y_avisa_de_librerias_faltantes():
+def _leer_del_proyecto(nombre, codificacion):
     carpeta_del_proyecto = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(carpeta_del_proyecto, "run.bat"), encoding="ascii") as archivo:
-        contenido = archivo.read()
-    assert "python contpaqi_exporter.py" in contenido
+    with open(os.path.join(carpeta_del_proyecto, nombre), encoding=codificacion) as archivo:
+        return archivo.read()
+
+
+def test_run_bat_solo_delega_en_el_vbs_sin_dejar_consola():
+    contenido = _leer_del_proyecto("run.bat", "ascii")
+    assert "Reporteador.vbs" in contenido and "wscript" in contenido
+    assert "pause" not in contenido.lower()  # un pause dejaria la ventana de consola abierta
+
+
+def test_vbs_usa_pythonw_comprueba_librerias_y_no_deja_ventana():
+    contenido = _leer_del_proyecto("Reporteador.vbs", "cp1252")
+    assert "pythonw" in contenido and "contpaqi_exporter.py" in contenido
     assert "pip install -r requirements.txt" in contenido
     for libreria in ("pyodbc", "pandas", "openpyxl", "keyring", "PIL"):
         assert libreria in contenido
+    # La app se lanza oculta y sin esperar: ultima linea ejecutable del script.
+    assert 'VENTANA_OCULTA, False' in contenido
+    # VBScript lee ANSI: sin acentos para que no se vean mal.
+    assert contenido.isascii()

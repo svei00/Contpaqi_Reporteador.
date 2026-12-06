@@ -2564,7 +2564,35 @@ class App:
         self._restaurar_boton_de_generar()
         messagebox.showerror("Error", f"Ocurrio un error:\n\n{error}")
 
+ARCHIVO_DE_ERRORES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "error_log.txt")
+
+
+def _registrar_error_fatal(tipo_error, error, traza):
+    """Guarda en error_log.txt un error que tumbaría la app y avisa con un cuadro de dialogo.
+
+    Por qué existe: la app se abre con pythonw.exe (sin consola, ver Reporteador.vbs). Sin
+    consola, un error al arrancar no se vería en ningún lado y la ventana simplemente no
+    abriría. Así el usuario recibe un mensaje y el error queda guardado para revisarlo.
+    """
+    import traceback
+    texto = "".join(traceback.format_exception(tipo_error, error, traza))
+    try:
+        with open(ARCHIVO_DE_ERRORES, "a", encoding="utf-8") as archivo:
+            archivo.write(f"--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S} ---\n{texto}\n")
+    except OSError:
+        pass  # carpeta sin permiso de escritura: al menos se muestra el aviso
+    try:
+        messagebox.showerror(
+            "Error inesperado",
+            f"La aplicacion tuvo un error:\n\n{error}\n\nEl detalle quedo guardado en:\n{ARCHIVO_DE_ERRORES}")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
+    import sys
+    sys.excepthook = _registrar_error_fatal  # cubre errores al arrancar y en la ventana principal
     root = tk.Tk()
+    root.report_callback_exception = _registrar_error_fatal  # errores dentro de botones y eventos
     App(root)
     root.mainloop()

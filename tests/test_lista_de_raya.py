@@ -301,3 +301,29 @@ def test_lista_de_raya_con_logo_valido_roto_o_inexistente(tmp_path):
     hoja = load_workbook(tmp_path / "con.xlsx")["Lista de raya"]
     fabrica.comprobar_texto_junto_al_logo(hoja, "Empresa Demo SA de CV", ancho_logo_pixeles=216)   # 300x100 reducido a 72 de alto
     assert hoja.freeze_panes == "C7"
+
+
+def test_neto_en_verde_respeta_la_alternancia_de_bandas(tmp_path):
+    """El neto destaca en verde pero alterna dos tonos igual que el resto de la fila (no un bloque liso)."""
+    ruta, _ = _construir(tmp_path)
+    hoja = load_workbook(ruta)["Lista de raya"]
+    letras = {c.value: c.column_letter for c in hoja[FILA_ENCABEZADO] if c.value}
+    neto = letras["Neto a pagar"]
+    assert hoja[f"{neto}{FILA_ENCABEZADO}"].fill.start_color.rgb.endswith("1E8E5A")
+    # Trabajadores del primer grupo: filas 8, 9 y 10 (la 7 es el título del grupo).
+    tonos = [hoja[f"{neto}{fila}"].fill.start_color.rgb[-6:] for fila in (8, 9, 10)]
+    assert tonos[0] == tonos[2] and tonos[0] != tonos[1]
+    # Y el verde no es el azul de la tabla.
+    assert all(t != "3182DF" and t.upper()[2:4] > t.upper()[0:2] for t in tonos)
+
+
+def test_agrupadores_dejan_solo_codigo_nombre_y_neto(tmp_path):
+    ruta, _ = _construir(tmp_path)
+    hoja = load_workbook(ruta)["Lista de raya"]
+    letras = {c.value: c.column_letter for c in hoja[FILA_ENCABEZADO] if c.value}
+    nivel = lambda titulo: hoja.column_dimensions[letras[titulo]].outlineLevel
+    assert nivel("Código") == 0 and nivel("Nombre") == 0 and nivel("Neto a pagar") == 0
+    assert nivel("NSS") == 1 and nivel("Total deducciones") == 1 and nivel("Costo total") == 1
+    # Los botones de grupo quedan a la izquierda y no se pierden los anchos individuales.
+    assert hoja.sheet_properties.outlinePr.summaryRight is False
+    assert hoja.column_dimensions[letras["Nombre"]].width != hoja.column_dimensions[letras["Salario diario"]].width

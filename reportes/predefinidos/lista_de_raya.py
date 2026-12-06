@@ -31,7 +31,8 @@ from acceso_datos.conexion import DatosConexion, abrir_conexion
 from acceso_datos.introspeccion import obtener_nombre_empresa
 from exportacion.encabezado_reporte import acomodar_encabezados_del_libro, escribir_encabezado_reporte
 from exportacion.estilos_excel import (
-    AZUL_ENCABEZADO, FONDO_TOTAL, FORMATO_IMPORTE, GRIS_INFORMATIVO, color_de_banda,
+    AZUL_ENCABEZADO, FONDO_TOTAL, FORMATO_IMPORTE, GRIS_INFORMATIVO, VERDE_NETO, color_de_banda,
+    color_neto_de_banda, color_neto_de_totales,
     color_suave_del_azul, configurar_impresion_horizontal, estilizar_celda_de_datos,
     estilizar_encabezado)
 from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_con_mes_abreviado, formatear_fecha_hora
@@ -337,7 +338,7 @@ def _escribir_encabezado_del_reporte(hoja, encabezado: EncabezadoListaDeRaya, ru
 def _escribir_encabezados_de_columnas(hoja, plan: PlanDeColumnas):
     for indice, columna in enumerate(plan.columnas, start=1):
         # Los informativos llevan encabezado gris para que se note que no suman.
-        color = GRIS_INFORMATIVO if columna.rol == "informativo" else AZUL_ENCABEZADO
+        color = {"informativo": GRIS_INFORMATIVO, "neto": VERDE_NETO}.get(columna.rol, AZUL_ENCABEZADO)
         estilizar_encabezado(hoja.cell(row=FILA_ENCABEZADO_TABLA, column=indice, value=columna.titulo),
                              color_fondo=color, ajustar_texto=True)
     hoja.row_dimensions[FILA_ENCABEZADO_TABLA].height = 45
@@ -360,7 +361,8 @@ def _valor_de_trabajador(contexto: ContextoDeEscritura, columna: ColumnaDeReport
 
 def _escribir_fila_de_trabajador(contexto: ContextoDeEscritura, fila: int, registro, color_banda: str):
     hoja, plan = contexto.hoja, contexto.plan
-    color_neto = color_suave_del_azul(0.70)
+    # El neto va en verde pero siguiendo la misma alternancia de banda que el resto de la fila.
+    color_neto = color_neto_de_banda(color_banda)
     for indice, columna in enumerate(plan.columnas):
         numero_columna = indice + 1
         if columna.rol == "nss":
@@ -397,7 +399,7 @@ def _escribir_fila_de_totales(hoja, plan: PlanDeColumnas, fila: int, rango_filas
             valor = f"=SUBTOTAL(9,{letra}{inicio}:{letra}{fin})"
         celda = hoja.cell(row=fila, column=indice + 1, value=valor)
         estilizar_celda_de_datos(
-            celda, color_fondo, negrita=True,
+            celda, color_neto_de_totales() if columna.rol == "neto" else color_fondo, negrita=True,
             formato_numero=FORMATO_IMPORTE if columna.rol in ROLES_CON_IMPORTE_SUMABLE else None)
 
 
@@ -479,7 +481,34 @@ def _preparar_hoja_principal(libro: Workbook, nombre_hoja: str, encabezado: Enca
     return hoja, columna_nss_crudo, control_nss
 
 
+def _agrupar_columnas_para_mostrar_solo_el_neto(hoja, plan: PlanDeColumnas):
+    """Agrupadores (outline) de Excel para poder ocultar el detalle y dejar a la vista solo el neto.
+
+    Quedan DOS grupos: lo que está entre Nombre y Neto (NSS, RFC, sueldos, percepciones y
+    deducciones) y lo que está después del Neto (obligaciones patronales y costo). Al pulsar el
+    botón "1" arriba a la izquierda de la hoja, solo se ve Código, Nombre y Neto: justo lo que se
+    le enseña al representante legal. El botón "2" vuelve a mostrar todo.
+
+    OJO: no se usa `column_dimensions.group(...)` de openpyxl porque fusiona las dimensiones y
+    pierde el ancho individual de cada columna; se marca el nivel columna por columna.
+    """
+    posicion_del_neto = plan.indices_de_rol("neto")
+    if not posicion_del_neto:
+        return
+    indice_neto = posicion_del_neto[0]
+    columnas_de_detalle = list(range(2, indice_neto)) + list(range(indice_neto + 1, plan.cantidad))
+    for indice in columnas_de_detalle:
+        hoja.column_dimensions[plan.letra_de_indice(indice)].outlineLevel = 1
+    # El botón +/- de cada grupo queda a su IZQUIERDA (en Nombre y en Neto), no a su derecha:
+    # así el de las obligaciones no cae en una columna vacía fuera de la tabla.
+    hoja.sheet_properties.outlinePr.summaryRight = False
+    nota = hoja.cell(row=FILA_ENCABEZADO_TABLA - 1, column=1,
+                     value="Botones 1 / 2 (arriba a la izquierda): 1 = solo el neto, 2 = todo el detalle.")
+    nota.font = Font(italic=True, size=9, color="7F7F7F", name="Calibri")
+
+
 def _terminar_hoja_principal(hoja, plan: PlanDeColumnas, ubicaciones: UbicacionesEscritas):
+    _agrupar_columnas_para_mostrar_solo_el_neto(hoja, plan)
     # Autofiltro sobre encabezado + trabajadores (sin las filas de total general).
     ultima_letra = plan.letra_de_indice(plan.cantidad - 1)
     hoja.auto_filter.ref = f"A{FILA_ENCABEZADO_TABLA}:{ultima_letra}{ubicaciones.ultima_fila_trabajador}"

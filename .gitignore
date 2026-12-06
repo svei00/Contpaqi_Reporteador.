@@ -55,3 +55,6 @@ Desktop.ini
 # resources/ guarda ejemplos como "Lista de raya.xls" que se usan solo como
 # referencia de formato; contienen nombres, RFC, CURP y NSS reales.
 resources/
+
+# Errores fatales de la app (ver Reporteador.vbs)
+error_log.txt

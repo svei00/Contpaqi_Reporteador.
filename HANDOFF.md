@@ -38,6 +38,13 @@
 > carpetas que no son código siguen en kebab-case. Se agregó `resources/` al
 > `.gitignore` (exportaciones de ContpaqI de referencia, con PII).
 >
+> **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
+> agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
+> consola `Reporteador.vbs` (pythonw) llamado por `run.bat`, con `error_log.txt` para errores
+> fatales. **Pendiente:** layout de dispersión de **Bancomer/BBVA** (layouts 108/232): las
+> fuentes públicas halladas no son oficiales ni vigentes, no se implementa de memoria; se
+> necesita el archivo/manual de Net Cash de Svei (dejarlo en `resources/`, ignorado por git).
+>
 > **Revisión 5 (2026-12-03):** iteración 2 (`docs/espec-iteracion-2-reportes-y-logo.md`).
 > **Nuevo:** ISN al 3 % (suma de varios conceptos ISN), logo por empresa en todos los
 > reportes (`config/logos.py`, `exportacion/encabezado_reporte.py`), cobertura de periodos

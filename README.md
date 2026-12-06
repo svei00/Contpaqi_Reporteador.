@@ -34,6 +34,8 @@ trabajan sobre **un periodo, un rango de periodos o el mes completo** (el acumul
 "ejercicio a la fecha"). El tipo de periodo (semanal, quincenal...) sale del catálogo de ContpaqI.
 Con varios periodos la lista de raya puede dar un concentrado o una hoja por periodo.
 
+**Neto en verde y solo-neto:** en la lista de raya el *Neto a pagar* va en verde (respetando el bandeado). Los botones **1 / 2** de Excel, arriba a la izquierda, ocultan el detalle y dejan solo Código, Nombre y Neto para enseñárselo al representante legal.
+
 **NSS con o sin guiones:** en Trabajadores y Lista de raya hay una celda
 "NSS con guiones" con una lista desplegable Sí/No; al cambiarla, toda la
 columna NSS cambia de formato (`48-16-00-7288-9` ↔ `48160072889`).

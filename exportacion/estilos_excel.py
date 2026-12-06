@@ -15,6 +15,11 @@ AZUL_ENCABEZADO = "3182DF"
 FILA_ALTERNA = "EEF4FB"
 COLOR_BORDE = "BDD0E8"
 FONDO_TOTAL = "D6E4F5"
+
+# Color de realce del NETO A PAGAR: un verde esmeralda. Contrasta con el azul de la tabla (la
+# vista lo separa de inmediato) y es armónico con él (azul y verde son colores vecinos y ambos
+# de temperatura fría). Antes el neto usaba un azul más oscuro, lo que rompía el bandeado.
+VERDE_NETO = "1E8E5A"
 GRIS_INFORMATIVO = "8C8C8C"
 AMARILLO_ENTRADA = "FFF2CC"
 TEXTO_OSCURO = "0F1117"
@@ -94,3 +99,20 @@ def configurar_impresion_horizontal(hoja, fila_titulos: int | None = None):
     hoja.oddFooter.center.text = "Página &P de &N"
     if fila_titulos:
         hoja.print_title_rows = f"{fila_titulos}:{fila_titulos}"
+
+
+# Bandeado del neto: usa las MISMAS dos alternancias que el resto de la tabla (una fila clara y
+# otra más clara), solo que en verde. Así el neto destaca por color sin perder el "banded row".
+_NETO_FILA_CLARA = 0.82
+_NETO_FILA_MAS_CLARA = 0.92
+
+
+def color_neto_de_banda(color_banda_de_la_fila: str) -> str:
+    """Verde de la celda de neto que corresponde a la banda (azul claro o blanca) de su fila."""
+    fraccion = _NETO_FILA_CLARA if color_banda_de_la_fila == FILA_ALTERNA else _NETO_FILA_MAS_CLARA
+    return tint(VERDE_NETO, fraccion, con_almohadilla=False)
+
+
+def color_neto_de_totales(fraccion_blanco: float = 0.65) -> str:
+    """Verde más marcado para el neto en las filas de subtotal y total general."""
+    return tint(VERDE_NETO, fraccion_blanco, con_almohadilla=False)
