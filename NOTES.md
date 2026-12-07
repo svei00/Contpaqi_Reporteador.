@@ -65,6 +65,8 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Una revisión aparte (modelo Opus) encontró que las Sumas Iguales pueden cuadrar con un saldo
   mal arrastrado; ahora cada cuenta se revisa sola. También se prohibió guardar encima del Excel
   con el que se compara.
+- Svei capturó pólizas sin afectar para probar: se confirmó que son `Clase` = 2 y que CONTPAQi no
+  las suma. La balanza las recuerda como pendiente en lugar de decir que no cuadra.
 
 ## Tropiezos que conviene recordar
 
@@ -75,5 +77,7 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - La balanza no va en orden numérico sino por jerarquía de cuentas.
 - El periodo 13 (ajustes) empieza el 31 de diciembre: no sirve para calcular el corte de diciembre.
 - La balanza generada se llama igual que la de ContpaqI: se pide permiso antes de pisarla.
+- El README se guardaba en UTF-16 hasta el 3 de diciembre de 2026; un editor que aún lo creyera
+  así lo mostraba con caracteres asiáticos. Ahora es UTF-8 con marca (BOM).
 - Al dividir la ventana, un `import tkinter` sin el alias `tk` rompió los módulos nuevos; se
   verificó que los métodos quedaran idénticos comparando su árbol sintáctico.

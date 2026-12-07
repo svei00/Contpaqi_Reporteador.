@@ -127,7 +127,9 @@ def _escribir_sumas_de_presentacion(hoja, columnas, primera: int, ultima: int):
 def escribir_hoja_de_presentacion(hoja, renglones: list[RenglonDeBalanza], fecha_corte: datetime.date, opciones: dict):
     columnas = _columnas_de_presentacion()
     fila_encabezado = tabla_reporte.escribir_encabezado_del_reporte(
-        hoja, opciones, titulo_de_la_balanza(fecha_corte), ["Cuentas con movimientos o saldo distinto de cero"])
+        hoja, opciones, titulo_de_la_balanza(fecha_corte),
+        [texto for texto in ("Cuentas con movimientos o saldo distinto de cero",
+                             opciones.get("nota_de_la_balanza")) if texto])
     filas = [[r.cuenta, r.nombre, *r.importes(), "Sí" if r.es_afectable else "No"] for r in renglones]
     ubicacion = tabla_reporte.escribir_tabla_completa(
         hoja, fila_encabezado, columnas, [tabla_reporte.GrupoDeFilas(filas)], texto_total_general=None,

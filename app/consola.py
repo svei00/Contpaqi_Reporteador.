@@ -64,7 +64,7 @@ def correr_balanza(opciones_de_consola) -> int:
     print(f"Generado: {ruta}")
     for linea in resultado.resumen:
         print(linea)
-    for advertencia in resultado.advertencias:
+    for advertencia in resultado.advertencias + resultado.pendientes:
         print(f"AVISO: {advertencia}", file=sys.stderr)
     return SALIDA_CON_AVISOS if resultado.advertencias else SALIDA_BIEN
 

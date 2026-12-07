@@ -38,11 +38,21 @@ GROUP BY s.IdCuenta
 SQL_CUENTAS = "SELECT Id, Codigo, Nombre, Tipo, CtaMayor, Afectable FROM Cuentas"
 # IdCtaSup es la cuenta padre e IdSubCtade la hija.
 SQL_JERARQUIA = "SELECT IdCtaSup AS IdPadre, IdSubCtade AS IdHijo FROM Asociaciones WHERE TipoRel = 1"
+# Polizas.Clase: 1 = afectada, 2 = sin afectar. CONTPAQi no suma las segundas en SaldosCuentas.
+CLASE_POLIZA_AFECTADA, CLASE_POLIZA_SIN_AFECTAR = 1, 2
 # TipoMovto: 0 = cargo, 1 = abono. Sirve para comprobar que SaldosCuentas está al día.
+# Parámetros: año, periodo, clase de póliza.
 SQL_MOVIMIENTOS_DEL_PERIODO = """
-SELECT COALESCE(SUM(CASE WHEN TipoMovto = 0 THEN Importe ELSE 0 END), 0) AS Cargos,
-       COALESCE(SUM(CASE WHEN TipoMovto = 1 THEN Importe ELSE 0 END), 0) AS Abonos
-FROM MovimientosPoliza WHERE Ejercicio = ? AND Periodo = ?
+SELECT COALESCE(SUM(CASE WHEN m.TipoMovto = 0 THEN m.Importe ELSE 0 END), 0) AS Cargos,
+       COALESCE(SUM(CASE WHEN m.TipoMovto = 1 THEN m.Importe ELSE 0 END), 0) AS Abonos
+FROM MovimientosPoliza m JOIN Polizas p ON p.Id = m.IdPoliza
+WHERE m.Ejercicio = ? AND m.Periodo = ? AND p.Clase = ?
+"""
+# Las de meses anteriores también faltan en los saldos iniciales. Parámetros: año, periodo, clase.
+SQL_POLIZAS_SIN_AFECTAR = """
+SELECT Periodo, COUNT(*) AS Polizas, SUM(Cargos) AS Cargos
+FROM Polizas WHERE Ejercicio = ? AND Periodo <= ? AND Clase = ?
+GROUP BY Periodo ORDER BY Periodo
 """
 
 
@@ -95,5 +105,12 @@ def leer_saldos_del_periodo(conexion, ejercicio: int, periodo: int) -> pd.DataFr
 
 
 def leer_totales_de_movimientos(conexion, ejercicio: int, periodo: int) -> tuple[float, float]:
-    fila = ejecutar_consulta(conexion, SQL_MOVIMIENTOS_DEL_PERIODO, [ejercicio, periodo]).iloc[0]
+    fila = ejecutar_consulta(conexion, SQL_MOVIMIENTOS_DEL_PERIODO,
+                             [ejercicio, periodo, CLASE_POLIZA_AFECTADA]).iloc[0]
     return round(float(fila["Cargos"]), 2), round(float(fila["Abonos"]), 2)
+
+
+def leer_polizas_sin_afectar(conexion, ejercicio: int, periodo: int) -> list[tuple[int, int, float]]:
+    """[(periodo, cuántas, cargos)] de las pólizas sin afectar desde enero hasta el periodo pedido."""
+    filas = ejecutar_consulta(conexion, SQL_POLIZAS_SIN_AFECTAR, [ejercicio, periodo, CLASE_POLIZA_SIN_AFECTAR])
+    return [(int(f.Periodo), int(f.Polizas), round(float(f.Cargos), 2)) for f in filas.itertuples(index=False)]

@@ -13,7 +13,8 @@ from acceso_datos.introspeccion import (TIPO_CONTABILIDAD, clasificar_tipo_siste
                                         obtener_nombre_empresa_contable)
 from exportacion import balanza_excel
 from reportes.datasets import saldos_contables
-from reportes.datasets.balanza import armar_renglones, calcular_sumas_iguales, revisar_cuadre
+from reportes.datasets.balanza import (armar_renglones, calcular_sumas_iguales, describir_polizas_sin_afectar,
+                                       revisar_cuadre)
 from reportes.datasets.comparar_balanza import comparar_balanzas, leer_balanza_de_excel
 from reportes.registro import ResultadoReporte
 
@@ -69,7 +70,7 @@ def _leer_referencia(ruta_comparar: str | None, ruta_salida: str):
 
 
 def construir_libro_balanza(renglones, periodo_contable, totales_de_movimientos, ruta_salida: str,
-                            opciones: dict) -> ResultadoReporte:
+                            opciones: dict, polizas_sin_afectar: list | None = None) -> ResultadoReporte:
     """Escribe el Excel a partir de datos ya leídos (se puede probar sin base de datos)."""
     if not renglones:
         raise ValueError("Ese periodo no tiene cuentas con saldo ni movimientos.")
@@ -77,7 +78,9 @@ def construir_libro_balanza(renglones, periodo_contable, totales_de_movimientos,
     if pisaria_un_archivo_ajeno(ruta_salida) and not opciones.get("reemplazar"):
         raise ValueError(f"Ya existe {ruta_salida} y no lo generó este programa (parece la exportación de "
                          "CONTPAQi). Guarda con otro nombre o carpeta, o confirma que se reemplace.")
-    balanza_excel.guardar_libro_balanza(ruta_salida, renglones, periodo_contable.fecha_corte, opciones)
+    pendientes = describir_polizas_sin_afectar(polizas_sin_afectar or [])
+    balanza_excel.guardar_libro_balanza(ruta_salida, renglones, periodo_contable.fecha_corte,
+                                        {**opciones, "nota_de_la_balanza": pendientes[0] if pendientes else None})
 
     sumas = calcular_sumas_iguales(renglones)
     resumen = [
@@ -95,7 +98,7 @@ def construir_libro_balanza(renglones, periodo_contable, totales_de_movimientos,
         else:
             resumen.append(f"{TEXTO_DE_COINCIDENCIA}: {opciones['ruta_comparar']}")
     return ResultadoReporte(filas_exportadas=len(renglones), trabajadores=0, resumen=resumen,
-                            advertencias=advertencias)
+                            advertencias=advertencias, pendientes=pendientes)
 
 
 def generar_balanza_comprobacion(datos_conexion: DatosConexion, base_de_datos: str, ruta_salida: str,
@@ -115,6 +118,7 @@ def generar_balanza_comprobacion(datos_conexion: DatosConexion, base_de_datos: s
                                     saldos_contables.leer_jerarquia(conexion),
                                     saldos_contables.leer_saldos_del_periodo(conexion, ejercicio, periodo))
         totales = saldos_contables.leer_totales_de_movimientos(conexion, ejercicio, periodo)
+        sin_afectar = saldos_contables.leer_polizas_sin_afectar(conexion, ejercicio, periodo)
     finally:
         conexion.close()
-    return construir_libro_balanza(renglones, periodo_contable, totales, ruta_salida, opciones)
+    return construir_libro_balanza(renglones, periodo_contable, totales, ruta_salida, opciones, sin_afectar)

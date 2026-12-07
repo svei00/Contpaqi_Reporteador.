@@ -120,6 +120,10 @@ ORDER BY c.Codigo
 Verificado: los cargos y abonos por mes de `SaldosCuentas` son iguales a la suma de los
 movimientos; no hay movimientos sin póliza, pólizas descuadradas ni folios repetidos.
 
+**`Polizas.Clase`: 1 = afectada, 2 = sin afectar** (verificado con pólizas sin afectar capturadas
+a propósito en noviembre de 2026). `SaldosCuentas` solo suma las afectadas: cualquier consulta que
+sume movimientos (balanza, auxiliar) debe filtrar `Clase = 1`.
+
 **La relación con los UUID es de varios a varios:** un movimiento puede tener varios (se vieron
 hasta 7) y una misma póliza puede tener UUID ligados a ella y a sus movimientos. El auxiliar
 debe juntar los UUID del movimiento en una celda (y, si no tiene ninguno, los de la póliza);
@@ -161,6 +165,3 @@ GROUP BY e.estado
    movimiento (parecen restos de pólizas borradas). El auxiliar las ignora.
 4. **Cuentas de baja:** no hay ninguna, así que no se sabe cómo las trata la balanza.
 5. **`nom10043.Estado` 0 y 4:** se presume sin timbrar y cancelado.
-6. **Pólizas que no afectan saldos:** todas las actuales tienen `Polizas.Clase` = 1; no se sabe
-   cómo se marca una sin afectar. Si apareciera una, la balanza avisaría que no coincide con las
-   pólizas.

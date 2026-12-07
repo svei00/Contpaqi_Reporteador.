@@ -204,7 +204,7 @@ class PasoExportar:
                 self._log(f"Archivo adicional: {ruta_adicional}", "success")
         for linea in resultado.resumen:
             self._log(linea, "info")
-        for advertencia in resultado.advertencias:
+        for advertencia in resultado.advertencias + resultado.pendientes:
             self._log(advertencia, "warning")
 
     def _export_done(self, resultado, file_path, server, db, sel_ids, reporte_id, memoria_extra):
@@ -220,8 +220,9 @@ class PasoExportar:
         texto = f"Exportacion exitosa\n\nReporte: {reporte.nombre_visible}\n{cantidad}\nArchivo: {file_path}"
         if resultado.archivos_adicionales:
             texto += "\n\nArchivos adicionales:\n" + "\n".join(resultado.archivos_adicionales)
-        if resultado.advertencias:
-            texto += f"\n\nAdvertencias: {len(resultado.advertencias)} (están en el log)"
+        cantidad_de_avisos = len(resultado.advertencias) + len(resultado.pendientes)
+        if cantidad_de_avisos:
+            texto += f"\n\nAdvertencias: {cantidad_de_avisos} (están en el log)"
         messagebox.showinfo("Listo ✅", texto)
 
         if messagebox.askyesno("¿Abrir?", "¿Abrir el Excel ahora?"):

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from reportes.catalogos_nomina import NOMBRES_MESES
+
 # La letra de Cuentas.Tipo da la naturaleza; las de esta lista son deudoras y las demás acreedoras.
 TIPOS_DE_CUENTA_DEUDORA = "ACEGIK"
 CUENTA_DE_MAYOR = 1                      # Cuentas.CtaMayor
@@ -122,6 +124,16 @@ def cuentas_con_saldo_incongruente(renglones: list[RenglonDeBalanza]) -> list[st
     return malas
 
 
+def describir_polizas_sin_afectar(por_periodo: list[tuple[int, int, float]]) -> list[str]:
+    """Recordatorio (no es un error): CONTPAQi tampoco las incluye en su balanza."""
+    if not por_periodo:
+        return []
+    total = sum(cuantas for _, cuantas, _ in por_periodo)
+    detalle = "; ".join(f"{NOMBRES_MESES[periodo - 1]}: {cuantas} con cargos por {cargos:,.2f}"
+                        for periodo, cuantas, cargos in por_periodo)
+    return [f"Hay {total} póliza(s) SIN AFECTAR que no están en esta balanza ({detalle})."]
+
+
 def revisar_cuadre(renglones: list[RenglonDeBalanza], totales_de_movimientos: tuple[float, float] | None) -> list[str]:
     """Avisos si la balanza no es de fiar: no cuadra o los saldos guardados no están al día."""
     sumas, avisos = calcular_sumas_iguales(renglones), []
@@ -138,8 +150,6 @@ def revisar_cuadre(renglones: list[RenglonDeBalanza], totales_de_movimientos: tu
     if totales_de_movimientos is not None:
         cargos, abonos = totales_de_movimientos
         if round(sumas["cargos"] - cargos, 2) or round(sumas["abonos"] - abonos, 2):
-            # Todavía no se sabe cómo marca CONTPAQi una póliza que no afecta saldos: por eso se pide revisar.
-            avisos.append(f"Los saldos guardados no coinciden con las pólizas del periodo (pólizas: cargos "
-                          f"{cargos:,.2f}, abonos {abonos:,.2f}). Revisa en CONTPAQi si hay pólizas sin afectar "
-                          "o hace falta recalcular saldos.")
+            avisos.append(f"Los saldos guardados no coinciden con las pólizas afectadas del periodo (pólizas: cargos "
+                          f"{cargos:,.2f}, abonos {abonos:,.2f}). Recalcula saldos en CONTPAQi y vuelve a generar.")
     return avisos

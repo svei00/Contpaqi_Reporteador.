@@ -192,3 +192,17 @@ def test_nunca_pisa_el_excel_con_el_que_se_compara(tmp_path):
     with pytest.raises(ValueError, match="se perdería el de CONTPAQi"):
         _generar(referencia, ruta_comparar=escrita_distinto, reemplazar=True)
     assert referencia.read_bytes() == antes
+
+
+def test_las_polizas_sin_afectar_se_recuerdan_sin_poner_en_duda_la_balanza(tmp_path):
+    ruta = tmp_path / "balanza.xlsx"
+    resultado = construir_libro_balanza(_renglones(), PERIODO, (70.0, 70.0), str(ruta), dict(OPCIONES),
+                                        [(9, 1, 100.0), (10, 2, 50.5)])
+    assert resultado.advertencias == []
+    assert "Hay 3 póliza(s) SIN AFECTAR" in resultado.pendientes[0]
+    assert "Septiembre: 1" in resultado.pendientes[0] and "Octubre: 2 con cargos por 50.50" in resultado.pendientes[0]
+    libro = load_workbook(ruta)
+    textos = [str(c.value) for fila in libro.worksheets[1].iter_rows(max_row=5) for c in fila if c.value]
+    assert any("SIN AFECTAR" in t for t in textos)
+    # La hoja que lee el importador queda igual que la de CONTPAQi.
+    assert not any("SIN AFECTAR" in str(c.value) for fila in libro.worksheets[0].iter_rows() for c in fila)

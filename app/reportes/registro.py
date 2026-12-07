@@ -24,6 +24,9 @@ class ResultadoReporte:
     # Rutas de otros archivos que el generador creó además del .xlsx (p. ej. el .csv de la
     # dispersión bancaria). La GUI puede listarlos en el log; si no se usa queda vacío.
     archivos_adicionales: list[str] = field(default_factory=list)
+    # Cosas por atender que NO ponen en duda el reporte (p. ej. pólizas sin afectar). La ventana las
+    # muestra como advertencia; la consola las imprime sin cambiar su código de salida.
+    pendientes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
