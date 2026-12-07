@@ -106,9 +106,30 @@ def calcular_sumas_iguales(renglones: list[RenglonDeBalanza]) -> dict[str, float
             for nombre in NOMBRES_DE_LOS_SEIS_IMPORTES}
 
 
+def cuentas_con_saldo_incongruente(renglones: list[RenglonDeBalanza]) -> list[str]:
+    """Cuentas cuyo saldo actual no sale de su saldo inicial más los movimientos del periodo.
+
+    Las Sumas Iguales pueden cuadrar aunque un saldo guardado esté mal (por ejemplo, un saldo que
+    no se arrastró al periodo siguiente), así que cada cuenta se revisa por separado.
+    """
+    malas = []
+    for r in renglones:
+        deudora = r.inicial_deudor is not None
+        inicial, actual = (r.inicial_deudor, r.actual_deudor) if deudora else (r.inicial_acreedor, r.actual_acreedor)
+        movimiento = r.cargos - r.abonos if deudora else r.abonos - r.cargos
+        if round(inicial + movimiento - actual, 2):
+            malas.append(r.cuenta)
+    return malas
+
+
 def revisar_cuadre(renglones: list[RenglonDeBalanza], totales_de_movimientos: tuple[float, float] | None) -> list[str]:
     """Avisos si la balanza no es de fiar: no cuadra o los saldos guardados no están al día."""
     sumas, avisos = calcular_sumas_iguales(renglones), []
+    incongruentes = cuentas_con_saldo_incongruente(renglones)
+    if incongruentes:
+        mas = f" y {len(incongruentes) - 10} más" if len(incongruentes) > 10 else ""
+        avisos.append(f"En {len(incongruentes)} cuenta(s) el saldo actual no es el inicial más los movimientos: "
+                      f"{', '.join(incongruentes[:10])}{mas}. Recalcula saldos en CONTPAQi y vuelve a generar.")
     for texto, izquierda, derecha in (("los saldos iniciales", "inicial_deudor", "inicial_acreedor"),
                                       ("los cargos y abonos", "cargos", "abonos"),
                                       ("los saldos actuales", "actual_deudor", "actual_acreedor")):
@@ -117,6 +138,8 @@ def revisar_cuadre(renglones: list[RenglonDeBalanza], totales_de_movimientos: tu
     if totales_de_movimientos is not None:
         cargos, abonos = totales_de_movimientos
         if round(sumas["cargos"] - cargos, 2) or round(sumas["abonos"] - abonos, 2):
+            # Todavía no se sabe cómo marca CONTPAQi una póliza que no afecta saldos: por eso se pide revisar.
             avisos.append(f"Los saldos guardados no coinciden con las pólizas del periodo (pólizas: cargos "
-                          f"{cargos:,.2f}, abonos {abonos:,.2f}). Recalcula saldos en CONTPAQi y vuelve a generar.")
+                          f"{cargos:,.2f}, abonos {abonos:,.2f}). Revisa en CONTPAQi si hay pólizas sin afectar "
+                          "o hace falta recalcular saldos.")
     return avisos

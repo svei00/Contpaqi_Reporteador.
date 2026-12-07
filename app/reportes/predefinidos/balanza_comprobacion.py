@@ -44,12 +44,25 @@ def pisaria_un_archivo_ajeno(ruta: str) -> bool:
     return os.path.exists(ruta) and not la_genero_este_programa(ruta)
 
 
-def _leer_referencia(ruta_comparar: str | None):
-    """Se lee ANTES de escribir la salida, por si es el mismo archivo que se va a reemplazar."""
+MENSAJE_MISMO_ARCHIVO = ("El Excel para comparar es el mismo donde se va a guardar la balanza: se perdería el de "
+                         "CONTPAQi. Guarda con otro nombre o en otra carpeta.")
+
+
+def son_el_mismo_archivo(una_ruta: str, otra_ruta: str) -> bool:
+    """True aunque estén escritas distinto (diagonales, mayúsculas, ruta relativa)."""
+    if os.path.exists(una_ruta) and os.path.exists(otra_ruta):
+        return os.path.samefile(una_ruta, otra_ruta)
+    return os.path.normcase(os.path.abspath(una_ruta)) == os.path.normcase(os.path.abspath(otra_ruta))
+
+
+def _leer_referencia(ruta_comparar: str | None, ruta_salida: str):
+    """La referencia nunca puede ser el archivo de salida, ni con permiso de reemplazar."""
     if not ruta_comparar:
         return None
     if not os.path.isfile(ruta_comparar):
         raise ValueError(f"No encuentro el Excel para comparar: {ruta_comparar}")
+    if son_el_mismo_archivo(ruta_comparar, ruta_salida):
+        raise ValueError(MENSAJE_MISMO_ARCHIVO)
     if la_genero_este_programa(ruta_comparar):
         raise ValueError("El Excel para comparar lo generó este programa; elige el que exportó CONTPAQi.")
     return leer_balanza_de_excel(ruta_comparar)
@@ -60,7 +73,7 @@ def construir_libro_balanza(renglones, periodo_contable, totales_de_movimientos,
     """Escribe el Excel a partir de datos ya leídos (se puede probar sin base de datos)."""
     if not renglones:
         raise ValueError("Ese periodo no tiene cuentas con saldo ni movimientos.")
-    referencia = _leer_referencia(opciones.get("ruta_comparar"))
+    referencia = _leer_referencia(opciones.get("ruta_comparar"), ruta_salida)
     if pisaria_un_archivo_ajeno(ruta_salida) and not opciones.get("reemplazar"):
         raise ValueError(f"Ya existe {ruta_salida} y no lo generó este programa (parece la exportación de "
                          "CONTPAQi). Guarda con otro nombre o carpeta, o confirma que se reemplace.")

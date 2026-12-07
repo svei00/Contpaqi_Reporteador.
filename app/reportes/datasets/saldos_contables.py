@@ -60,20 +60,26 @@ def listar_ejercicios(conexion) -> list[int]:
 
 
 def leer_periodo_contable(conexion, ejercicio: int, periodo: int) -> PeriodoContable:
-    """Fecha de corte del periodo: la víspera del siguiente; en el último, el fin del ejercicio.
-
-    (El periodo 13, de ajustes, empieza el mismo 31 de diciembre: no sirve para calcular el corte
-    de diciembre.)
-    """
+    """Lee el ejercicio y calcula la fecha de corte del periodo."""
     filas = ejecutar_consulta(conexion, "SELECT * FROM Ejercicios WHERE Ejercicio = ?", [ejercicio])
     if filas.empty:
         raise ValueError(f"La empresa no tiene dado de alta el ejercicio {ejercicio}.")
-    fila = filas.iloc[0]
-    if periodo >= int(fila["Periodos"]):
-        corte = pd.Timestamp(fila["FecFinEje"])
-    else:
-        corte = pd.Timestamp(fila[f"FecIniPer{periodo + 1}"]) - pd.Timedelta(days=1)
-    return PeriodoContable(ejercicio, periodo, corte.date())
+    return PeriodoContable(ejercicio, periodo, calcular_fecha_de_corte(filas.iloc[0], periodo))
+
+
+def calcular_fecha_de_corte(fila_del_ejercicio, periodo: int) -> datetime.date:
+    """La víspera del periodo siguiente; en el último, el fin del ejercicio.
+
+    El periodo de ajustes (13) empieza el mismo 31 de diciembre: si el siguiente ya empieza en el
+    fin del ejercicio, el corte es ese día y no la víspera.
+    """
+    fin_del_ejercicio = pd.Timestamp(fila_del_ejercicio["FecFinEje"])
+    if periodo >= int(fila_del_ejercicio["Periodos"]):
+        return fin_del_ejercicio.date()
+    inicio_del_siguiente = pd.Timestamp(fila_del_ejercicio[f"FecIniPer{periodo + 1}"])
+    if inicio_del_siguiente >= fin_del_ejercicio:
+        return fin_del_ejercicio.date()
+    return (inicio_del_siguiente - pd.Timedelta(days=1)).date()
 
 
 def leer_cuentas(conexion) -> pd.DataFrame:

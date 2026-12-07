@@ -7,7 +7,8 @@ from tkinter import filedialog, messagebox
 from acceso_datos.conexion import abrir_conexion
 from reportes.catalogos_nomina import NOMBRES_MESES
 from reportes.datasets.saldos_contables import listar_ejercicios
-from reportes.predefinidos.balanza_comprobacion import pisaria_un_archivo_ajeno
+from reportes.predefinidos.balanza_comprobacion import (MENSAJE_MISMO_ARCHIVO, pisaria_un_archivo_ajeno,
+                                                        son_el_mismo_archivo)
 from ui.constantes import PASO_REPORTE, OpcionesInvalidasError
 from ui.tema import C
 
@@ -59,6 +60,10 @@ class FiltroBalanza:
     def _opciones_de_balanza(self):
         ejercicio, periodo = self._periodo_de_balanza_elegido()
         ruta_salida = self.file_entry.get().strip()
+        ruta_comparar = self._balanza_comparar_var.get().strip() or None
+        # Antes de preguntar por el reemplazo: este caso no se permite ni diciendo que sí.
+        if ruta_comparar and ruta_salida and son_el_mismo_archivo(ruta_comparar, ruta_salida):
+            raise OpcionesInvalidasError(MENSAJE_MISMO_ARCHIVO)
         reemplazar = False
         # El nombre sugerido es el mismo que usa CONTPAQi: no pisar su exportación sin preguntar.
         if pisaria_un_archivo_ajeno(ruta_salida):
@@ -69,7 +74,7 @@ class FiltroBalanza:
             if not reemplazar:
                 raise OpcionesInvalidasError("No se reemplazó nada. Cambia el nombre o la carpeta (Paso 5).")
         return {"ejercicio": ejercicio, "periodo": periodo, "reemplazar": reemplazar,
-                "ruta_comparar": self._balanza_comparar_var.get().strip() or None}
+                "ruta_comparar": ruta_comparar}
 
     def _cargar_ejercicios_contables(self):
         """Empresa contable elegida: llena el combo con sus ejercicios (y olvida el Excel de otra empresa)."""

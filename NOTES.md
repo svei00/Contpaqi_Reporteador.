@@ -62,6 +62,9 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   La hoja 1 copia el acomodo de ContpaqI porque el importador de XML la lee; la hoja 2 lleva
   el formato de la casa. Verificada celda por celda contra septiembre y octubre de 2026.
   La razón social sale de `GeneralesSQL.ListaEmpresas`.
+- Una revisión aparte (modelo Opus) encontró que las Sumas Iguales pueden cuadrar con un saldo
+  mal arrastrado; ahora cada cuenta se revisa sola. También se prohibió guardar encima del Excel
+  con el que se compara.
 
 ## Tropiezos que conviene recordar
 

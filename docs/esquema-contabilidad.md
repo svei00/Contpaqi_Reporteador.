@@ -68,6 +68,10 @@ Las cuentas de mayor y título ya traen sus saldos acumulados: no hay que sumar 
 - Se imprime la cuenta si alguno de los cuatro importes es distinto de cero.
 - Deudora → columnas Deudor; acreedora → columnas Acreedor.
 - **Sumas Iguales = suma solo de las cuentas afectables.**
+- Un saldo contrario a la naturaleza sale negativo en la columna de su naturaleza.
+- Las cuentas van en orden de jerarquía (cada una seguida de sus hijas), no en orden numérico;
+  las de mayor (`CtaMayor` = 1) van en negritas.
+- La razón social del encabezado está en `GeneralesSQL.ListaEmpresas.Nombre` (por `AliasBDD`).
 
 Con estas reglas, la balanza reconstruida coincide al centavo (mismas cuentas, mismos nombres,
 mismos importes) con la de CONTPAQi en septiembre y octubre de 2026.
@@ -157,3 +161,6 @@ GROUP BY e.estado
    movimiento (parecen restos de pólizas borradas). El auxiliar las ignora.
 4. **Cuentas de baja:** no hay ninguna, así que no se sabe cómo las trata la balanza.
 5. **`nom10043.Estado` 0 y 4:** se presume sin timbrar y cancelado.
+6. **Pólizas que no afectan saldos:** todas las actuales tienen `Polizas.Clase` = 1; no se sabe
+   cómo se marca una sin afectar. Si apareciera una, la balanza avisaría que no coincide con las
+   pólizas.

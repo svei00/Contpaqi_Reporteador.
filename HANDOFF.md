@@ -99,7 +99,7 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 ### Dudas técnicas abiertas (no adivinar)
 
 Detalle en `docs/esquema-contabilidad.md`, sección 6: `SaldosCuentas.Tipo` 4 a 6, asociaciones
-de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
+de CFDI sin póliza, cuentas de baja, pólizas sin afectar y `nom10043.Estado` 0 y 4.
 
 ### Sin probar o sin terminar
 

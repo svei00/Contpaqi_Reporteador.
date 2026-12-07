@@ -10,7 +10,7 @@ import consola
 import fabrica_datos_raya as fabrica
 from reportes.datasets.balanza import armar_renglones, calcular_sumas_iguales, revisar_cuadre
 from reportes.datasets.comparar_balanza import comparar_balanzas, leer_balanza_de_excel
-from reportes.datasets.saldos_contables import PeriodoContable
+from reportes.datasets.saldos_contables import PeriodoContable, calcular_fecha_de_corte
 from reportes.predefinidos.balanza_comprobacion import (TEXTO_DE_COINCIDENCIA, construir_libro_balanza,
                                                         nombre_de_archivo_de_balanza)
 
@@ -166,3 +166,29 @@ def test_las_formulas_de_la_hoja_de_presentacion_suman_solo_afectables(tmp_path)
     recalculado = load_workbook(fabrica.recalcular_con_libreoffice(ruta, tmp_path / "recalculado"), data_only=True)
     ultima = list(recalculado.worksheets[1].iter_rows(values_only=True))[-1]
     assert list(ultima[1:8]) == ["Sumas iguales", 300, 300, 70, 70, 330, 330]
+
+
+def test_avisa_si_un_saldo_no_se_arrastro_aunque_las_sumas_cuadren():
+    """Dos cuentas con el saldo final perdido en ambos lados: los totales siguen cuadrando."""
+    perdidos = {8: (8, 200.0, 0.0, 0.0, 0.0), 6: (6, 300.0, 20.0, 50.0, 130.0)}
+    avisos = revisar_cuadre(_renglones([perdidos.get(fila[0], fila) for fila in SALDOS]), (70.0, 70.0))
+    assert len(avisos) == 1 and "154-00-000" in avisos[0] and "201-00-000" in avisos[0]
+
+
+@pytest.mark.parametrize("periodos, periodo, inicios, esperado", [
+    (12, 10, {"FecIniPer11": "2026-11-01"}, datetime.date(2026, 10, 31)),
+    (12, 12, {}, datetime.date(2026, 12, 31)),
+    (13, 12, {"FecIniPer13": "2026-12-31"}, datetime.date(2026, 12, 31)),   # 13 = periodo de ajustes
+])
+def test_fecha_de_corte(periodos, periodo, inicios, esperado):
+    fila = {"Periodos": periodos, "FecFinEje": "2026-12-31", **inicios}
+    assert calcular_fecha_de_corte(fila, periodo) == esperado
+
+
+def test_nunca_pisa_el_excel_con_el_que_se_compara(tmp_path):
+    referencia = _como_contpaqi(tmp_path / "Balanza de Comprobacion 10-2026.xlsx")
+    antes = referencia.read_bytes()
+    escrita_distinto = str(referencia).replace("\\", "/").upper()
+    with pytest.raises(ValueError, match="se perdería el de CONTPAQi"):
+        _generar(referencia, ruta_comparar=escrita_distinto, reemplazar=True)
+    assert referencia.read_bytes() == antes
