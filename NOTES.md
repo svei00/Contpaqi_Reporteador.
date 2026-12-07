@@ -83,6 +83,11 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   dos desplegables (cuenta de mayor y cuenta) armados con el catálogo. La hoja de consulta del Excel se
   quedó para cuando se piden varias; con veinte cuentas de cien movimientos pesa unos cientos de KB.
 
+- **ISN por fecha de pago del CFDI** (nuevo criterio por omisión): suma los recibos timbrados y
+  vigentes pagados en el mes, de cualquier tipo de periodo y con bajas; la cifra de noviembre de 2026
+  coincidió con la de referencia. Marca en rojo a quien no es de Jalisco (también en Validación de
+  datos) y avisa si hay nómina calculada sin timbrar. El criterio elegido se recuerda por empresa.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
@@ -95,6 +100,8 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - El catálogo trae más de mil cuentas: un combo con todas no sirve; se listan las que tienen movimientos.
 - El periodo 13 (ajustes) empieza el 31 de diciembre: no sirve para calcular el corte de diciembre.
 - La balanza generada se llama igual que la de ContpaqI: se pide permiso antes de pisarla.
+- En pandas, filtrar con una lista vacía elige columnas, no renglones: las máscaras van como Series
+  booleana. Solo se vio al correr un mes en el que todos los periodos ya estaban pagados.
 - El README se guardaba en UTF-16 hasta el 3 de diciembre de 2026; un editor que aún lo creyera
   así lo mostraba con caracteres asiáticos. Ahora es UTF-8 con marca (BOM).
 - Al dividir la ventana, un `import tkinter` sin el alias `tk` rompió los módulos nuevos; se

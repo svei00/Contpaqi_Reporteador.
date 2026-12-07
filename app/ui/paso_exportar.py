@@ -130,7 +130,8 @@ class PasoExportar:
         if not ejercicio.isdigit():
             raise OpcionesInvalidasError("Elige el ejercicio (año) del ISN (Paso 4).")
         posiciones = self.isn_tipos_listbox.curselection()
-        if not posiciones:
+        # Por fecha de pago entran los recibos pagados en el mes, de cualquier tipo de periodo.
+        if not posiciones and self._isn_criterio_var.get() != "fecha_pago":
             raise OpcionesInvalidasError("Elige al menos un tipo de periodo para el ISN. "
                                          "Si la lista está vacía, esa empresa no tiene periodos en el mes elegido.")
         return {

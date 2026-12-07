@@ -46,7 +46,7 @@
 > condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. El esquema
 > contable ya está descubierto y verificado (`docs/esquema-contabilidad.md`). **Pendiente:**
 > la balanza y el auxiliar con conciliación ya están (ventana y `app/consola.py`); siguen
-> catálogo, pólizas, ISN por fecha de pago y paquete de cierre.
+> catálogo, pólizas y paquete de cierre (el ISN por fecha de pago ya está).
 >
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
@@ -94,7 +94,7 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 
 | Orden | Qué | Por qué ahí |
 |---|---|---|
-| 1 | ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL` | Es lo que falta para el paquete de cierre; hoy la cifra correcta se saca aparte |
+| 1 | ~~ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL`~~ | **Hecho el 2026-12-07** |
 | 2 | Paquete de cierre (botón y comando) | Para cerrar diciembre en la primera semana de enero |
 | 3 | Probar balanza y auxiliar con saldos iniciales (enero 2027) | Ese camino nunca se ha probado con datos |
 | 4 | Catálogo (`cuentas.txt`), pólizas del periodo y alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
@@ -111,6 +111,8 @@ reportes de Contabilidad. Los recibos personalizados (Fase 3 y 5) siguen sin hac
 - En Nóminas de ECA hay trabajadores con entidad federativa (`ClaveEntFed`) distinta de `JAL`.
   En algunos casos coincide con el estado de nacimiento de la CURP: puede ser error de captura.
   Si de verdad laboran fuera de Jalisco, el ISN se paga en ese otro estado.
+- En el calendario semanal de ECA, el periodo del 12 al 18 de diciembre de 2026 está asignado a
+  **noviembre** en CONTPAQi Nóminas; sus vecinos están en diciembre. Revisarlo antes de pagarlo.
 - La cuenta bancaria en dólares trae en libros un saldo en dólares distinto al del estado de cuenta:
   revisar la póliza de revaluación de junio de 2026, que lleva importe en dólares.
 - Hay un estado de cuenta de Banregio sin cuenta en el catálogo: darla de alta e identificar el
@@ -125,8 +127,9 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 - Contabilidad: el auxiliar no se ha comparado contra el que imprime CONTPAQi (sí contra sus saldos
   por periodo); falta probar la conciliación con un mes ya capturado completo.
-- Contabilidad: faltan catálogo (`cuentas.txt`), pólizas del periodo, ISN por
-  fecha de pago del CFDI y el paquete de cierre.
+- Contabilidad: faltan catálogo (`cuentas.txt`), pólizas del periodo y el paquete de cierre.
+- El ISN por fecha de pago da por hecho que la empresa tributa en Jalisco (`ENTIDAD_DEL_ISN`); en una
+  empresa de otro estado marcaría a todos. No separa la base por estado.
 - Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros
   nueve de nómina solo tienen pruebas automáticas. Falta probar el doble clic en `Reporteador.vbs`.
 - Layout de dispersión **Bancomer/BBVA**: se necesita el manual o archivo de Net Cash.

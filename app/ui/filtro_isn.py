@@ -6,7 +6,7 @@ import tkinter as tk
 from config import perfiles
 from reportes import catalogos_nomina
 from reportes.catalogos_nomina import NOMBRES_MESES
-from ui.constantes import CRITERIOS_ISN, TASA_ISN_INICIAL
+from ui.constantes import CRITERIOS_DEL_MES, CRITERIOS_ISN, TASA_ISN_INICIAL
 from ui.tema import C
 
 
@@ -45,6 +45,9 @@ class FiltroIsn:
             radio.pack(anchor="w")
             self._radios_de_criterio[valor] = radio
 
+        tk.Label(marco_criterios, text="Con la fecha de pago entran todos los tipos de periodo; la lista de arriba es para comparar.",
+                 bg=C["card"], fg=C["text_mute"], font=("Segoe UI", 8), anchor="w").pack(anchor="w")
+
         self._crear_etiqueta_de_filtro(panel, "Tasa ISN %:", 4)
         marco_tasa = tk.Frame(panel, bg=C["card"])
         marco_tasa.grid(row=4, column=1, sticky="w", pady=3)
@@ -66,22 +69,29 @@ class FiltroIsn:
         return hoy.year, hoy.month - 1
 
     def _restaurar_memoria_de_isn(self, servidor, base_de_datos):
-        """Tasa ISN recordada de esta empresa; si no hay, la de Jalisco (3)."""
-        tasa = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("tasa_isn")
+        """Tasa y criterio recordados de esta empresa; si no hay, la de Jalisco (3) y la fecha de pago."""
+        memoria = perfiles.obtener_memoria_empresa(servidor, base_de_datos)
+        criterio = memoria.get("ultimo_criterio_isn")
+        self._isn_criterio_var.set(criterio if criterio in dict(CRITERIOS_ISN) else CRITERIOS_ISN[0][0])
+        tasa = memoria.get("tasa_isn")
         self.isn_tasa_entry.delete(0, tk.END)
         self.isn_tasa_entry.insert(0, f"{tasa:g}" if tasa is not None else TASA_ISN_INICIAL)
 
     def _memoria_de_isn(self, opciones):
         """La tasa ISN se recuerda por empresa (si el campo quedó vacío se usó la de Jalisco: nada que recordar)."""
-        return {"tasa_isn": opciones["tasa_isn"]} if opciones.get("tasa_isn") is not None else {}
+        memoria = {"ultimo_criterio_isn": opciones["criterio"]}
+        if opciones.get("tasa_isn") is not None:
+            memoria["tasa_isn"] = opciones["tasa_isn"]
+        return memoria
 
     def _habilitar_criterio_mes_contpaqi(self, habilitado):
         """Sin la columna 'mes' en los periodos, el criterio "Mes asignado por ContpaqI" no se puede calcular (ni en el ISN ni en la cobertura)."""
-        for radios, variable in ((self._radios_de_criterio, self._isn_criterio_var),
-                                 (self._radios_de_criterio_cobertura, self._cobertura_criterio_var)):
+        for radios, variable, criterios in (
+                (self._radios_de_criterio, self._isn_criterio_var, CRITERIOS_ISN),
+                (self._radios_de_criterio_cobertura, self._cobertura_criterio_var, CRITERIOS_DEL_MES)):
             radios["mes_contpaqi"].configure(state="normal" if habilitado else "disabled")
             if not habilitado and variable.get() == "mes_contpaqi":
-                variable.set(CRITERIOS_ISN[0][0])
+                variable.set(criterios[0][0])
 
     def _llenar_ejercicios_isn(self, ejercicios):
         """Años disponibles para el ISN; siempre incluye el que está elegido para no perder el default."""

@@ -68,12 +68,15 @@ FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO = "%d-%m-%Y"
 # compactas (solo el nombre, la descripción sale en una línea debajo y al pasar el mouse).
 COLUMNAS_DE_TARJETAS_DE_REPORTE = 3
 
-# Criterios de asignación de periodos al mes (ISN): texto visible -> valor del generador.
-CRITERIOS_ISN = [
+# Criterios de asignación de periodos al mes (cobertura "mes completo" y, para comparar, el ISN):
+# texto visible -> valor del generador.
+CRITERIOS_DEL_MES = [
     ("fecha_fin", "Fecha fin del periodo dentro del mes"),
     ("mes_contpaqi", "Mes asignado por ContpaqI"),
     ("proporcional", "Proporcional por días naturales"),
 ]
+# El ISN grava lo pagado en el mes: por eso su criterio por omisión (el primero) es la fecha del CFDI.
+CRITERIOS_ISN = [("fecha_pago", "Fecha de pago del CFDI (lo pagado en el mes, con bajas)")] + CRITERIOS_DEL_MES
 # Cómo se reconoce un nombre de archivo que la propia aplicación sugirió (y que por
 # tanto se puede reemplazar sin pisar un nombre que el usuario personalizó).
 # Un reporte nuevo agrega aquí SU patrón (junto con su línea en _nombres_sugeridos_por_reporte).

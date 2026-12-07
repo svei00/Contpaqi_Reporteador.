@@ -37,6 +37,18 @@ def test_fechas_de_rfc_y_curp_deben_coincidir():
     assert validar_fechas_rfc_curp("", "PEMA900202HJCRRN09") is None  # ya se reporta como falta
 
 
+def test_entidad_distinta_de_jalisco_se_reporta():
+    df = pd.DataFrame([
+        {**_empleado("J1", "PEMA900101AB1", "PEMA900101HJCRRN09", "48160072889"), "Entidad": "JAL"},
+        {**_empleado("M1", "PEMA900101AB1", "PEMA900101HJCRRN09", "48160072889"), "Entidad": "MIC"},
+        {**_empleado("V1", "PEMA900101AB1", "PEMA900101HJCRRN09", "48160072889"), "Entidad": ""},
+        {**_empleado("N1", "PEMA900101AB1", "PEMA900101HJCRRN09", "48160072889"), "Entidad": None},
+    ])
+    obs = construir_observaciones(df)
+    assert list(obs["Código"]) == ["M1", "V1"]
+    assert list(obs["Problema"]) == ["No es JAL; confirma dónde trabaja", "Falta"]
+
+
 def _empleado(codigo, rfc, curp, nss):
     return {"Codigo": codigo, "Nombre": f"Empleado {codigo}", "Departamento": "Demo",
             "RFC": rfc, "CURP": curp, "NSS": nss}

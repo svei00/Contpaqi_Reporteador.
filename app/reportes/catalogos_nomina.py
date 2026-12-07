@@ -154,6 +154,23 @@ def leer_periodo_por_id(conexion, esquema: EsquemaNominas, id_periodo: int) -> d
     return periodo
 
 
+def consultar_periodos_por_ids(conexion, esquema: EsquemaNominas, ids_periodo: list[int]) -> pd.DataFrame:
+    """Los periodos pedidos, con NombreTipoPeriodo. Lista vacía -> tabla vacía."""
+    columna_id = esquema.sql_columna("periodos", "id", "P")
+    condicion = f"{columna_id} IN ({construir_marcadores_in(len(ids_periodo))})" if ids_periodo else "1 = 0"
+    sql = (f"SELECT {_columnas_select_de_periodos(esquema)} FROM {esquema.sql_tabla('periodos')} P "
+           f"WHERE {condicion} ORDER BY {esquema.sql_columna('periodos', 'fecha_inicio', 'P')}")
+    periodos = normalizar_periodos(ejecutar_consulta(conexion, sql, [int(i) for i in ids_periodo]))
+    return _agregar_nombre_del_tipo(conexion, esquema, periodos)
+
+
+def _agregar_nombre_del_tipo(conexion, esquema: EsquemaNominas, periodos: pd.DataFrame) -> pd.DataFrame:
+    tipos = consultar_tipos_periodo(conexion, esquema)
+    nombres = dict(zip(tipos["Id"], tipos["Nombre"]))
+    periodos["NombreTipoPeriodo"] = [nombres.get(i, f"Tipo {i}") for i in periodos["IdTipoPeriodo"]]
+    return periodos
+
+
 # ──────────────────────────────────────────────
 # PERIODOS QUE TOCAN UN MES (para el ISN mensual)
 # ──────────────────────────────────────────────
@@ -189,10 +206,7 @@ def consultar_periodos_que_tocan_el_mes(conexion, esquema: EsquemaNominas, ejerc
     sql = (f"SELECT {_columnas_select_de_periodos(esquema)} FROM {esquema.sql_tabla('periodos')} P "
            f"WHERE {where} ORDER BY {col_inicio}")
     periodos = normalizar_periodos(ejecutar_consulta(conexion, sql, parametros))
-    tipos = consultar_tipos_periodo(conexion, esquema)
-    nombres = dict(zip(tipos["Id"], tipos["Nombre"]))
-    periodos["NombreTipoPeriodo"] = [nombres.get(i, f"Tipo {i}") for i in periodos["IdTipoPeriodo"]]
-    return periodos
+    return _agregar_nombre_del_tipo(conexion, esquema, periodos)
 
 
 def listar_tipos_periodo_del_mes(datos: DatosConexion, base_de_datos: str, ejercicio: int,

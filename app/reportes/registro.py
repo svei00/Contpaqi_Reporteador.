@@ -87,14 +87,14 @@ CATALOGO_REPORTES = [
     ReporteDisponible(
         id="isn_mensual",
         nombre_visible="ISN mensual",
-        descripcion="Impuesto sobre nómina del mes completo, con comparación de criterios.",
+        descripcion="Impuesto sobre nómina de lo pagado en el mes (fecha del CFDI), con comparación de criterios.",
         ruta_generador="reportes.predefinidos.isn_mensual:generar_isn_mensual",
         filtros_usados=("isn", "departamentos"),
     ),
     ReporteDisponible(
         id="validacion_datos",
         nombre_visible="Validación de datos (RFC/CURP/NSS)",
-        descripcion="Empleados activos con RFC, CURP o NSS faltante o mal formado, antes de timbrar.",
+        descripcion="Empleados activos con RFC, CURP o NSS mal capturado, o entidad distinta de JAL, antes de timbrar.",
         ruta_generador="reportes.predefinidos.validacion_datos:generar_validacion_datos",
         filtros_usados=("departamentos",),
     ),

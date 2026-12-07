@@ -9,7 +9,9 @@ import fabrica_datos_raya as fabrica
 from reportes.predefinidos.isn_mensual import (
     CRITERIO_FECHA_FIN, CRITERIO_MES_CONTPAQI, CRITERIO_PROPORCIONAL, EncabezadoIsn,
     asignar_periodos_al_mes, calcular_base_e_isn_por_periodo, calcular_tasa_efectiva_porcentaje,
-    construir_libro_isn, es_concepto_de_isn)
+    construir_libro_isn, es_concepto_de_isn, PagadoEnElMes,
+    describir_otras_entidades)
+from reportes.datasets import cfdi_nomina
 
 
 def _periodos_semanales_sabado_a_viernes() -> pd.DataFrame:
@@ -255,3 +257,97 @@ def test_encabezado_del_isn_usa_el_helper_con_logo(tmp_path):
     columna = fabrica.columna_del_texto_del_encabezado(hoja)
     assert hoja.cell(row=2, column=columna).value == "Impuesto sobre nómina — Noviembre 2026"
     assert hoja["B5"].value == pytest.approx(0.03)         # la tasa sigue en B5 aunque haya logo
+
+
+# ──────────────────────────────────────────────
+# Criterio por fecha de pago del CFDI y entidad del trabajador
+# ──────────────────────────────────────────────
+def _recibos(*filas) -> pd.DataFrame:
+    """(IdPeriodo, IdEmpleado, Estado, 'AAAA-MM-DD')."""
+    return pd.DataFrame([{"IdPeriodo": p, "IdEmpleado": e, "Estado": s, "FechaPago": pd.Timestamp(f)}
+                         for p, e, s, f in filas])
+
+
+def test_solo_cuentan_los_recibos_vigentes_pagados_en_el_mes():
+    recibos = _recibos((100, 1, 3, "2026-11-06"), (101, 1, 3, "2026-12-04"), (102, 1, 4, "2026-11-13"),
+                       (103, 1, 0, "2026-11-20"), (104, 2, 3, "2026-11-30"), (104, 2, 3, "2026-11-30"))
+    pagados = cfdi_nomina.recibos_pagados_en_el_mes(recibos, 2026, 11)
+    assert list(pagados["IdPeriodo"]) == [100, 104]
+    assert "más de un CFDI vigente" in cfdi_nomina.describir_recibos_repetidos(recibos, pagados)[0]
+
+
+def test_los_movimientos_son_solo_los_del_periodo_y_trabajador_del_recibo():
+    periodos = _periodos_de_noviembre()
+    movimientos = _movimientos_por_periodo(periodos)
+    otro = movimientos.assign(IdEmpleado=2)
+    pagados = cfdi_nomina.recibos_pagados_en_el_mes(_recibos((105, 2, 3, "2026-11-06")), 2026, 11)
+    suyos = cfdi_nomina.movimientos_de_los_recibos(pd.concat([movimientos, otro]), pagados)
+    assert set(zip(suyos["IdPeriodo"], suyos["IdEmpleado"])) == {(105, 2)}
+
+
+def test_avisa_la_nomina_que_no_esta_timbrada():
+    movimientos = _movimientos_por_periodo(_periodos_de_noviembre())
+    recibos = _recibos((105, 1, 3, "2026-12-01"), (106, 1, 4, "2026-11-13"))
+    avisos = cfdi_nomina.describir_percepciones_sin_timbrar(movimientos, recibos, [105, 106])
+    assert avisos == ["1 recibo(s) de periodos que terminan en el mes no están timbrados: "
+                      "$1,000.00 de percepciones NO entran en la base por fecha de pago."]
+    assert cfdi_nomina.describir_percepciones_sin_timbrar(movimientos, recibos, [105]) == []
+
+
+def _pagado(periodos: pd.DataFrame, ids_pagados: list[int], movimientos: pd.DataFrame) -> PagadoEnElMes:
+    recibos = pd.DataFrame([{"IdPeriodo": i, "IdEmpleado": 1, "FechaPago": pd.Timestamp("2026-11-13")}
+                            for i in ids_pagados])
+    return PagadoEnElMes(periodos[periodos["IdPeriodo"].isin(ids_pagados)],
+                         cfdi_nomina.movimientos_de_los_recibos(movimientos, recibos), recibos)
+
+
+def test_libro_por_fecha_de_pago_suma_lo_pagado_y_marca_otra_entidad(tmp_path):
+    periodos = _periodos_semanales_sabado_a_viernes()
+    del_mes = periodos[periodos["FechaFin"] >= pd.Timestamp("2026-10-31")]
+    movimientos = _movimientos_con_isn_en(periodos, [(251, "ISN", 0.03)])
+    # El periodo 100 (septiembre) se pagó en noviembre: entra aunque no toque el mes.
+    pagado = _pagado(periodos, [100, 105], movimientos)
+    empleados = _empleados_minimos().assign(Entidad="MIC")
+    resultado = construir_libro_isn(
+        del_mes, movimientos[movimientos["IdPeriodo"].isin(del_mes["IdPeriodo"])], empleados,
+        EncabezadoIsn("Demo", 2026, 11), {}, str(tmp_path / "isn.xlsx"), pagado)
+
+    assert "Base del mes: $2,000.00" in resultado.resumen
+    assert "ISN calculado: $60.00" in resultado.resumen
+    assert any("no tienen JAL" in a and "A01 Ana Demo (MIC)" in a for a in resultado.advertencias)
+    libro = load_workbook(tmp_path / "isn.xlsx")
+    hoja = libro["ISN mensual"]
+    assert hoja["B6"].value == "Fecha de pago del CFDI (lo pagado en el mes)"
+    assert "no tienen JAL" in hoja["A7"].value
+    nombres = [c.value for c in hoja["A"]]
+    assert "Fecha de pago del CFDI (lo pagado en el mes) (elegido)" in nombres
+    assert "Fecha fin del periodo dentro del mes" in nombres      # los otros criterios siguen para comparar
+    empleado = libro["Por empleado"]
+    assert [c.value for c in empleado[1]][3] == "Entidad" and empleado["D2"].value == "MIC"
+    assert empleado["D2"].fill.fgColor.rgb.endswith("FFC7CE")
+    assert empleado["E2"].value == pytest.approx(2000.0) and empleado["H2"].value == "13/11/2026"
+
+
+def test_por_fecha_de_pago_sin_recibos_lo_dice(tmp_path):
+    periodos = _periodos_de_noviembre()
+    movimientos = _movimientos_por_periodo(periodos)
+    with pytest.raises(ValueError, match="timbrados"):
+        construir_libro_isn(periodos, movimientos, _empleados_minimos(), EncabezadoIsn("Demo", 2026, 11),
+                            {"criterio": "fecha_pago"}, str(tmp_path / "isn.xlsx"), _pagado(periodos, [], movimientos))
+
+
+def test_todos_los_periodos_del_mes_pagados_no_truena(tmp_path):
+    periodos = _periodos_de_noviembre()
+    movimientos = _movimientos_por_periodo(periodos)
+    pagado = _pagado(periodos, [int(i) for i in periodos["IdPeriodo"]], movimientos)
+    resultado = construir_libro_isn(periodos, movimientos, _empleados_minimos(), EncabezadoIsn("Demo", 2026, 11),
+                                    {}, str(tmp_path / "isn.xlsx"), pagado)
+    assert f"Base del mes: ${1000 * len(periodos):,.2f}" in resultado.resumen
+
+
+def test_el_aviso_de_entidad_no_lista_a_todos():
+    empleados = pd.DataFrame([{"IdEmpleado": i, "Codigo": f"E{i}", "Nombre": "Demo", "Entidad": "NLE"}
+                              for i in range(1, 6)])
+    movimientos = pd.DataFrame([{"IdEmpleado": i, "TipoConcepto": "P"} for i in range(1, 6)])
+    aviso = describir_otras_entidades(movimientos, empleados)[0]
+    assert aviso.startswith("5 trabajador(es)") and "E3 Demo (NLE); y 2 más" in aviso and "E4" not in aviso

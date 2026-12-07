@@ -6,7 +6,17 @@ from acceso_datos.ejecutar_consulta import construir_marcadores_in, ejecutar_con
 from mapeo_esquema.mapeo_columnas import EsquemaNominas
 
 COLUMNAS_EMPLEADOS = ["IdEmpleado", "Codigo", "Nombre", "NSS", "RFC", "CURP", "SalarioDiario",
-                      "SDI", "IdDepartamento", "Departamento", "TipoContrato"]
+                      "SDI", "IdDepartamento", "Departamento", "TipoContrato", "Entidad"]
+
+# Entidad cuyo ISN se calcula. Quien tenga otra se marca para revisarlo (suele ser error de captura).
+ENTIDAD_DEL_ISN = "JAL"
+
+
+def es_otra_entidad(entidad) -> bool:
+    """True si el trabajador no tiene la entidad del ISN. Sin la columna en la base (None) no se opina."""
+    if entidad is None or pd.isna(entidad):
+        return False
+    return str(entidad).strip().upper() != ENTIDAD_DEL_ISN
 
 
 def _sql_parte_fecha_de_rfc(esquema: EsquemaNominas) -> str:
@@ -100,6 +110,8 @@ def construir_consulta_empleados(esquema: EsquemaNominas, solo_activos: bool = F
     sueldo = esquema.sql_columna_opcional("empleados", "sueldo_diario", "E") or "NULL"
     sdi = esquema.sql_columna_opcional("empleados", "sdi", "E") or "NULL"
     contrato = esquema.sql_columna_opcional("empleados", "tipo_contrato", "E") or "NULL"
+    columna_entidad = esquema.sql_columna_opcional("empleados", "entidad", "E")
+    entidad = f"LTRIM(RTRIM(ISNULL({columna_entidad}, '')))" if columna_entidad else "NULL"
     sql = f"""
     SELECT
         {esquema.sql_columna('empleados', 'id', 'E')} AS IdEmpleado,
@@ -112,7 +124,8 @@ def construir_consulta_empleados(esquema: EsquemaNominas, solo_activos: bool = F
         {sdi}                     AS SDI,
         {id_departamento}         AS IdDepartamento,
         {descripcion_departamento} AS Departamento,
-        {contrato}                AS TipoContrato
+        {contrato}                AS TipoContrato,
+        {entidad}                 AS Entidad
     FROM {esquema.sql_tabla('empleados')} E
     {join}
     {where}

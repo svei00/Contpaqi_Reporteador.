@@ -1,4 +1,4 @@
-"""Reporte: validación de RFC, CURP y NSS antes de timbrar.
+"""Reporte: validación de RFC, CURP, NSS y entidad federativa antes de timbrar.
 
 Una fila por problema encontrado en empleados activos. Las reglas de validación
 son funciones puras (texto -> mensaje de problema o None) para probarlas sin BD.
@@ -21,7 +21,7 @@ from exportacion.estilos_excel import (
 from exportacion.formato_fechas import formatear_fecha_hora
 from exportacion.formato_nss import limpiar_nss
 from mapeo_esquema.mapeo_columnas import EsquemaNominas
-from reportes.datasets.empleados import consultar_empleados
+from reportes.datasets.empleados import ENTIDAD_DEL_ISN, consultar_empleados, es_otra_entidad
 from reportes.registro import ResultadoReporte
 
 PATRON_RFC_PERSONA_FISICA = re.compile(r"^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$")
@@ -88,6 +88,13 @@ def validar_fechas_rfc_curp(rfc, curp) -> str | None:
     return None
 
 
+def validar_entidad(valor) -> str | None:
+    """La entidad (ClaveEntFed) va en el CFDI y decide a qué estado se le paga el ISN."""
+    if not es_otra_entidad(valor):
+        return None
+    return f"No es {ENTIDAD_DEL_ISN}; confirma dónde trabaja" if str(valor).strip() else "Falta"
+
+
 def _problemas_de_un_empleado(empleado) -> list[tuple[str, str, str]]:
     """Lista de (campo, valor_actual, problema) para un empleado."""
     problemas = []
@@ -100,6 +107,9 @@ def _problemas_de_un_empleado(empleado) -> list[tuple[str, str, str]]:
     problema_fechas = validar_fechas_rfc_curp(empleado["RFC"], empleado["CURP"])
     if problema_fechas:
         problemas.append(("RFC/CURP", f"{empleado['RFC']} / {empleado['CURP']}", problema_fechas))
+    problema_entidad = validar_entidad(empleado.get("Entidad"))
+    if problema_entidad:
+        problemas.append(("Entidad", str(empleado.get("Entidad") or ""), problema_entidad))
     return problemas
 
 
@@ -124,8 +134,8 @@ def construir_libro_validacion(df_observaciones: pd.DataFrame, ruta_salida: str,
     hoja.title = "Validación"
 
     escribir_encabezado_reporte(
-        hoja, nombre_empresa, "Validación de datos (RFC / CURP / NSS)",
-        ["Empleados activos con datos faltantes o mal formados, antes de timbrar",
+        hoja, nombre_empresa, "Validación de datos (RFC / CURP / NSS / entidad)",
+        ["Empleados activos con datos faltantes o por confirmar, antes de timbrar",
          f"Generado: {formatear_fecha_hora(datetime.datetime.now())}"], ruta_logo)
 
     for columna, titulo in enumerate(COLUMNAS_VALIDACION, start=1):

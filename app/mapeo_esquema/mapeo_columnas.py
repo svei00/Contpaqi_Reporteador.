@@ -30,6 +30,8 @@ CANDIDATOS_TABLAS = {
     # banco como número (id), esta tabla permite mostrar el nombre; si no existe, se muestra el id.
     # Nombres tomados de la especificación; sin BD real no están verificados.
     "bancos": ["nom10036", "NomBanco", "nombanco"],
+    # Recibos timbrados (CFDI de nómina): los usa el ISN por fecha de pago. Opcional.
+    "recibos": ["nom10043"],
 }
 
 _COLUMNAS_MOVIMIENTOS = {
@@ -75,6 +77,9 @@ CANDIDATOS_COLUMNAS = {
         "banco": ["bancopagoelectronico", "idbanco"],
         "cuenta": ["cuentapagoelectronico", "numerocuenta"],
         "clabe": ["clabeinterbancaria", "clabe"],
+        # Entidad donde presta el servicio (ClaveEntFed del CFDI: JAL, MIC...). En nom10001 la
+        # columna se llama "estado"; no confundir con "estado" de arriba, que es alta/baja.
+        "entidad": ["claveentfed", "estado"],
     },
     "departamentos": {
         "id": ["iddepartamento", "ciddepartamento"],
@@ -107,6 +112,12 @@ CANDIDATOS_COLUMNAS = {
     },
     "movimientos_historicos": _COLUMNAS_MOVIMIENTOS,
     "movimientos_actuales": _COLUMNAS_MOVIMIENTOS,
+    "recibos": {
+        "id_periodo": ["idperiodo"],
+        "id_empleado": ["idempleado"],
+        "estado": ["estado"],
+        "fecha_pago": ["fechapago"],
+    },
     "bancos": {
         "id": ["idbanco", "cidbanco", "id"],
         "nombre": ["nombrebanco", "nombre", "descripcion", "cnombrebanco", "banco"],

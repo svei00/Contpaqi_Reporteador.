@@ -7,8 +7,13 @@ un mes con su propio calendario (campo `mes` / banderas iniciomes, finmes del
 periodo), que no siempre coincide con el mes en que realmente se pagó (periodos
 que cruzan de un mes a otro). Además ContpaqI calcula su concepto de ISN por
 empleado y por periodo, con redondeo en cada uno, mientras que aquí se calcula
-una sola vez sobre la base mensual. Este reporte muestra los tres criterios de
+una sola vez sobre la base mensual. Este reporte muestra los criterios de
 asignación lado a lado para que se vea de dónde sale la diferencia.
+
+El criterio por omisión es la FECHA DE PAGO DEL CFDI: entra lo que se pagó en el
+mes según los recibos timbrados, incluidas las bajas, sin importar a qué mes
+asignó ContpaqI el periodo (ver reportes/datasets/cfdi_nomina.py). Los otros tres
+reparten PERIODOS completos o prorrateados y sirven para comparar.
 
 Estructura: funciones puras de cálculo (sin SQL ni Excel) -> construcción del
 libro (sin BD, se prueba con DataFrames inventados) -> generar_isn_mensual() que
@@ -32,18 +37,26 @@ from exportacion.estilos_excel import (
     AMARILLO_ENTRADA, FONDO_TOTAL, FORMATO_IMPORTE, ajustar_ancho_automatico, color_de_banda,
     estilizar_celda_de_datos, estilizar_encabezado, relleno_solido)
 from exportacion.encabezado_reporte import acomodar_encabezados_del_libro, escribir_encabezado_reporte
-from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_hora
+from exportacion.formato_fechas import NOMBRES_MESES, formatear_fecha_hora, formatear_fecha_numerica
+from exportacion.tabla_reporte import ROJO_CLARO
 from mapeo_esquema.mapeo_columnas import EsquemaNominas
-from reportes.catalogos_nomina import consultar_periodos_que_tocan_el_mes
+from reportes.catalogos_nomina import (
+    calcular_limites_del_mes, consultar_periodos_por_ids, consultar_periodos_que_tocan_el_mes)
+from reportes.datasets import cfdi_nomina
 # Los criterios de asignación de periodos a un mes (y asignar_periodos_al_mes) viven ahora en
 # reportes/datasets/cobertura.py, porque también los usa la cobertura "mes completo" de la lista
 # de raya. Se importan aquí con los mismos nombres para que quien los pida a este módulo siga igual.
 from reportes.datasets.cobertura import (  # noqa: F401  (re-exportados a propósito)
     CRITERIO_FECHA_FIN, CRITERIO_MES_CONTPAQI, CRITERIO_PROPORCIONAL, NOMBRES_DE_CRITERIO,
     asignar_periodos_al_mes)
-from reportes.datasets.empleados import consultar_empleados
+from reportes.datasets.empleados import ENTIDAD_DEL_ISN, consultar_empleados, es_otra_entidad
 from reportes.datasets.movimientos import consultar_movimientos
 from reportes.registro import ResultadoReporte
+
+# Este criterio es solo del ISN: reparte recibos pagados, no periodos, y por eso no está en cobertura.py.
+CRITERIO_FECHA_PAGO = "fecha_pago"
+NOMBRES_DE_CRITERIO_DEL_ISN = {CRITERIO_FECHA_PAGO: "Fecha de pago del CFDI (lo pagado en el mes)",
+                               **NOMBRES_DE_CRITERIO}
 
 # ContpaqI puede traer el ISN PARTIDO en varios conceptos de tipo 'O' (por ejemplo uno de 2% y
 # otro de 1%, o un "2% Impuesto estatal" que en realidad calcula 3%). Por eso se detectan TODOS los
@@ -65,6 +78,7 @@ NOMBRE_HOJA_ISN = "ISN mensual"
 NOMBRE_HOJA_BASE = "Base por concepto"
 NOMBRE_HOJA_EMPLEADOS = "Por empleado"
 SI, NO = "Sí", "No"
+NOMBRES_EN_EL_AVISO = 3  # el aviso nombra a pocos; la pestaña por empleado los marca a todos
 
 
 # ──────────────────────────────────────────────
@@ -79,6 +93,16 @@ def es_concepto_de_isn(descripcion: str) -> bool:
     return re.search(PATRON_CONCEPTO_ISN, _sin_acentos_en_minusculas(descripcion)) is not None
 
 
+def _renglones_de_isn(movimientos: pd.DataFrame) -> pd.Series:
+    """Máscara de los movimientos que son ISN de ContpaqI (obligación con descripción de ISN).
+
+    Es una Series booleana a propósito: con una lista vacía pandas elegiría columnas, no renglones.
+    """
+    return pd.Series([(t == "O" and es_concepto_de_isn(d)) for t, d in
+                      zip(movimientos["TipoConcepto"], movimientos["DescripcionConcepto"])],
+                     index=movimientos.index, dtype=bool)
+
+
 def calcular_base_e_isn_por_periodo(df_movimientos: pd.DataFrame) -> pd.DataFrame:
     """Por IdPeriodo: BaseCompleta (total percepciones) e IsnContpaqi (suma del concepto de ISN).
 
@@ -86,9 +110,7 @@ def calcular_base_e_isn_por_periodo(df_movimientos: pd.DataFrame) -> pd.DataFram
     """
     percepciones = df_movimientos[df_movimientos["TipoConcepto"] == "P"]
     base = percepciones.groupby("IdPeriodo")["Importe"].sum().rename("BaseCompleta")
-    es_isn = [(t == "O" and es_concepto_de_isn(d))
-              for t, d in zip(df_movimientos["TipoConcepto"], df_movimientos["DescripcionConcepto"])]
-    isn = df_movimientos[es_isn].groupby("IdPeriodo")["Importe"].sum().rename("IsnContpaqi")
+    isn = df_movimientos[_renglones_de_isn(df_movimientos)].groupby("IdPeriodo")["Importe"].sum().rename("IsnContpaqi")
     combinado = pd.concat([base, isn], axis=1).fillna(0.0)
     combinado.index.name = "IdPeriodo"
     return combinado.reset_index()
@@ -107,9 +129,7 @@ def detallar_conceptos_de_isn(movimientos_ponderados: pd.DataFrame) -> pd.DataFr
     Sirve para el bloque "Conceptos de ISN en ContpaqI": si ContpaqI partió el ISN en varios
     conceptos (2% + 1%) se ve cada uno y cuánto aporta a la tasa total.
     """
-    es_isn = [(t == "O" and es_concepto_de_isn(d)) for t, d in
-              zip(movimientos_ponderados["TipoConcepto"], movimientos_ponderados["DescripcionConcepto"])]
-    del_isn = movimientos_ponderados[es_isn]
+    del_isn = movimientos_ponderados[_renglones_de_isn(movimientos_ponderados)]
     agrupado = (del_isn.groupby(["NumeroConcepto", "DescripcionConcepto"], as_index=False)["ImporteMes"]
                 .sum().sort_values("NumeroConcepto"))
     return agrupado[agrupado["ImporteMes"].round(2) != 0].reset_index(drop=True)
@@ -153,6 +173,12 @@ def resumir_criterio(df_periodos: pd.DataFrame, base_isn_por_periodo: pd.DataFra
                      mes: int, criterio: str) -> ResumenDeCriterio:
     """Días, base e ISN de ContpaqI del mes bajo un criterio (para la tabla comparativa)."""
     asignados = asignar_periodos_al_mes(df_periodos, ejercicio, mes, criterio)
+    return _resumir_asignados(criterio, asignados, base_isn_por_periodo)
+
+
+def _resumir_asignados(criterio: str, asignados: pd.DataFrame,
+                       base_isn_por_periodo: pd.DataFrame) -> ResumenDeCriterio:
+    """El resumen a partir de periodos que ya traen Incluido y Factor."""
     unidos = asignados.merge(base_isn_por_periodo, on="IdPeriodo", how="left").fillna(
         {"BaseCompleta": 0.0, "IsnContpaqi": 0.0})
     incluidos = unidos[unidos["Incluido"]]
@@ -169,6 +195,53 @@ def ponderar_movimientos_por_factor(df_movimientos: pd.DataFrame, df_asignados: 
     unidos = df_movimientos.merge(factores, on="IdPeriodo", how="inner")
     unidos["ImporteMes"] = unidos["Importe"] * unidos["Factor"]
     return unidos
+
+
+@dataclass
+class PagadoEnElMes:
+    """Lo que de verdad se pagó en el mes según los recibos timbrados."""
+    periodos: pd.DataFrame      # periodos con algún recibo pagado en el mes (de cualquier tipo)
+    movimientos: pd.DataFrame   # SOLO los movimientos de esos recibos
+    recibos: pd.DataFrame       # IdPeriodo, IdEmpleado, FechaPago
+    advertencias: list[str] = field(default_factory=list)
+
+
+def preparar_periodos_pagados(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame, pagado: PagadoEnElMes,
+                              ejercicio: int, mes: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(periodos con Incluido y Factor, base e ISN por periodo) para el criterio por fecha de pago.
+
+    Entran los periodos con recibos pagados en el mes, con la base de ESOS recibos. Los demás
+    periodos que tocan el mes se muestran en gris, con su base completa, para que se vea qué quedó fuera.
+    """
+    ids_pagados = set(pagado.periodos["IdPeriodo"])
+    otros = df_periodos[~df_periodos["IdPeriodo"].isin(ids_pagados)]
+    todos = pd.concat([t for t in (pagado.periodos, otros) if not t.empty], ignore_index=True)
+    asignados = asignar_periodos_al_mes(todos, ejercicio, mes, CRITERIO_FECHA_FIN)  # calcula los días
+    asignados["Incluido"] = asignados["IdPeriodo"].isin(ids_pagados)
+    asignados["Factor"] = asignados["Incluido"].astype(float)
+
+    base_pagada = calcular_base_e_isn_por_periodo(pagado.movimientos)
+    base_de_los_otros = calcular_base_e_isn_por_periodo(
+        df_movimientos[~df_movimientos["IdPeriodo"].isin(ids_pagados)])
+    bases = [t for t in (base_pagada, base_de_los_otros) if not t.empty]
+    return asignados, pd.concat(bases, ignore_index=True) if bases else base_pagada
+
+
+def describir_otras_entidades(movimientos_ponderados: pd.DataFrame, df_empleados: pd.DataFrame) -> list[str]:
+    """Aviso con quienes tienen percepciones en la base y no son de la entidad del ISN."""
+    if "Entidad" not in df_empleados.columns:
+        return []
+    percepciones = movimientos_ponderados[movimientos_ponderados["TipoConcepto"] == "P"]
+    en_la_base = df_empleados[df_empleados["IdEmpleado"].isin(percepciones["IdEmpleado"])]
+    otros = [f"{e.Codigo} {e.Nombre} ({e.Entidad or 'sin capturar'})"
+             for e in en_la_base.itertuples(index=False) if es_otra_entidad(e.Entidad)]
+    if not otros:
+        return []
+    nombrados = "; ".join(otros[:NOMBRES_EN_EL_AVISO])
+    if len(otros) > NOMBRES_EN_EL_AVISO:
+        nombrados += f"; y {len(otros) - NOMBRES_EN_EL_AVISO} más (en rojo en la pestaña '{NOMBRE_HOJA_EMPLEADOS}')"
+    return [f"{len(otros)} trabajador(es) de la base no tienen {ENTIDAD_DEL_ISN} como entidad: "
+            f"{nombrados}. Confírmalo en CONTPAQi antes de declarar."]
 
 
 # ──────────────────────────────────────────────
@@ -206,17 +279,17 @@ def _escribir_titulos_de_hoja_isn(hoja, encabezado: EncabezadoIsn, criterio: str
               value="Editable. Jalisco: 3%. La fija la Ley de Ingresos del Estado de cada año.").font = Font(
         italic=True, size=9, name="Calibri")
     hoja.cell(row=6, column=1, value="Criterio:").font = Font(bold=True, name="Calibri", size=10)
-    hoja.cell(row=6, column=2, value=NOMBRES_DE_CRITERIO[criterio]).font = Font(name="Calibri", size=10)
+    hoja.cell(row=6, column=2, value=NOMBRES_DE_CRITERIO_DEL_ISN[criterio]).font = Font(name="Calibri", size=10)
 
 
 FILA_ADVERTENCIA = 7
 
 
 def _escribir_advertencia_visible(hoja, advertencias: list[str]):
-    """La primera advertencia (la de la tasa, si la hay) se ve en la propia hoja, en rojo, no solo en el log."""
+    """Las advertencias importantes (tasa, entidad, sin timbrar) se ven en la hoja, en rojo, no solo en el log."""
     if not advertencias:
         return
-    celda = hoja.cell(row=FILA_ADVERTENCIA, column=1, value="⚠ " + advertencias[0])
+    celda = hoja.cell(row=FILA_ADVERTENCIA, column=1, value="⚠ " + "   ⚠ ".join(advertencias))
     celda.font = Font(bold=True, color="C00000", name="Calibri", size=10)
 
 
@@ -292,13 +365,13 @@ def _escribir_bloque_de_resultados(hoja, primera: int, ultima: int, criterio: st
 
 def _escribir_tabla_comparativa(hoja, fila_inicial: int, criterio_elegido: str,
                                 resumenes: dict[str, ResumenDeCriterio]) -> int:
-    """Base e ISN bajo cada uno de los 3 criterios, para explicar la discrepancia."""
+    """Base e ISN bajo cada criterio, para explicar la discrepancia."""
     titulos = ["Comparación de criterios", "Días", "Base", "ISN ContpaqI", "ISN calculado"]
     for columna, titulo in enumerate(titulos, start=1):
         estilizar_encabezado(hoja.cell(row=fila_inicial, column=columna, value=titulo), ajustar_texto=True)
     fila = fila_inicial + 1
     for criterio, resumen in resumenes.items():
-        nombre = NOMBRES_DE_CRITERIO[criterio] + (" (elegido)" if criterio == criterio_elegido else "")
+        nombre = NOMBRES_DE_CRITERIO_DEL_ISN[criterio] + (" (elegido)" if criterio == criterio_elegido else "")
         _escribir_celdas(hoja, fila, [nombre, resumen.dias, resumen.base, resumen.isn_contpaqi,
                                       f"=ROUND(C{fila}*{CELDA_TASA},2)"],
                          FONDO_TOTAL if criterio == criterio_elegido else "FFFFFF",
@@ -360,45 +433,67 @@ def _escribir_hoja_base_por_concepto(libro: Workbook, base_por_concepto: pd.Data
     return cantidad
 
 
-def _escribir_hoja_por_empleado(libro: Workbook, movimientos_ponderados: pd.DataFrame,
-                                df_empleados: pd.DataFrame):
-    hoja = libro.create_sheet(NOMBRE_HOJA_EMPLEADOS)
-    titulos = ["Código", "Nombre", "Departamento", "Base del mes (todas las percepciones)",
-               "ISN según ContpaqI", "ISN calculado"]
-    for columna, titulo in enumerate(titulos, start=1):
-        estilizar_encabezado(hoja.cell(row=1, column=columna, value=titulo), ajustar_texto=True)
-    hoja.row_dimensions[1].height = 32
-
+def _filas_por_empleado(movimientos_ponderados: pd.DataFrame, df_empleados: pd.DataFrame) -> list[dict]:
+    """Base e ISN de cada trabajador con sus datos de catálogo, ordenados por código."""
     es_percepcion = movimientos_ponderados["TipoConcepto"] == "P"
-    es_isn = [(t == "O" and es_concepto_de_isn(d)) for t, d in
-              zip(movimientos_ponderados["TipoConcepto"], movimientos_ponderados["DescripcionConcepto"])]
     base = movimientos_ponderados[es_percepcion].groupby("IdEmpleado")["ImporteMes"].sum()
-    isn = movimientos_ponderados[es_isn].groupby("IdEmpleado")["ImporteMes"].sum()
+    isn = movimientos_ponderados[_renglones_de_isn(movimientos_ponderados)].groupby("IdEmpleado")["ImporteMes"].sum()
     por_empleado = pd.concat([base.rename("Base"), isn.rename("Isn")], axis=1).fillna(0.0)
     catalogo = df_empleados.set_index("IdEmpleado")
     filas = []
     for id_empleado, fila in por_empleado.iterrows():
+        datos = {"id": id_empleado, "codigo": f"ID {id_empleado}", "nombre": "(sin datos en el catálogo)",
+                 "departamento": "", "entidad": None, "base": fila["Base"], "isn": fila["Isn"]}
         if id_empleado in catalogo.index:
             e = catalogo.loc[id_empleado]
-            filas.append([e["Codigo"], e["Nombre"], e["Departamento"], fila["Base"], fila["Isn"]])
-        else:
-            filas.append([f"ID {id_empleado}", "(sin datos en el catálogo)", "", fila["Base"], fila["Isn"]])
-    filas.sort(key=lambda f: str(f[0]))
+            datos.update(codigo=e["Codigo"], nombre=e["Nombre"], departamento=e["Departamento"],
+                         entidad=e.get("Entidad"))
+        filas.append(datos)
+    return sorted(filas, key=lambda f: str(f["codigo"]))
 
-    for numero, (codigo, nombre, depto, base_emp, isn_emp) in enumerate(filas, start=1):
+
+def _textos_de_fechas_de_pago(recibos: pd.DataFrame) -> dict:
+    """{IdEmpleado: '06/11/2026, 13/11/2026'}."""
+    return {id_empleado: ", ".join(formatear_fecha_numerica(f)
+                                   for f in sorted(pd.to_datetime(suyos["FechaPago"]).unique()))
+            for id_empleado, suyos in recibos.groupby("IdEmpleado")}
+
+
+def _escribir_hoja_por_empleado(libro: Workbook, movimientos_ponderados: pd.DataFrame,
+                                df_empleados: pd.DataFrame, fechas_de_pago: dict | None = None):
+    """Hoja 3: una fila por trabajador. En rojo quien no es de la entidad del ISN.
+
+    fechas_de_pago (solo con el criterio por fecha de pago) agrega la columna con sus fechas.
+    """
+    hoja = libro.create_sheet(NOMBRE_HOJA_EMPLEADOS)
+    titulos = ["Código", "Nombre", "Departamento", "Entidad", "Base del mes (todas las percepciones)",
+               "ISN según ContpaqI", "ISN calculado"]
+    if fechas_de_pago is not None:
+        titulos.append("Fechas de pago")
+    for columna, titulo in enumerate(titulos, start=1):
+        estilizar_encabezado(hoja.cell(row=1, column=columna, value=titulo), ajustar_texto=True)
+    hoja.row_dimensions[1].height = 32
+
+    filas = _filas_por_empleado(movimientos_ponderados, df_empleados)
+    for numero, datos in enumerate(filas, start=1):
         fila_excel = numero + 1
-        _escribir_celdas(hoja, fila_excel,
-                         [codigo, nombre, depto, round(float(base_emp), 2), round(float(isn_emp), 2),
-                          f"=ROUND(D{fila_excel}*'{NOMBRE_HOJA_ISN}'!{CELDA_TASA},2)"],
-                         color_de_banda(numero), [None, None, None, FORMATO_IMPORTE, FORMATO_IMPORTE, FORMATO_IMPORTE])
+        valores = [datos["codigo"], datos["nombre"], datos["departamento"], datos["entidad"],
+                   round(float(datos["base"]), 2), round(float(datos["isn"]), 2),
+                   f"=ROUND(E{fila_excel}*'{NOMBRE_HOJA_ISN}'!{CELDA_TASA},2)"]
+        formatos = [None, None, None, None, FORMATO_IMPORTE, FORMATO_IMPORTE, FORMATO_IMPORTE]
+        if fechas_de_pago is not None:
+            valores.append(fechas_de_pago.get(datos["id"], ""))
+            formatos.append(None)
+        color = ROJO_CLARO if es_otra_entidad(datos["entidad"]) else color_de_banda(numero)
+        _escribir_celdas(hoja, fila_excel, valores, color, formatos)
     ultima = len(filas) + 1
     fila_total = ultima + 2
     hoja.cell(row=fila_total, column=2, value="TOTAL").font = Font(bold=True, name="Calibri", size=10)
-    for columna in (4, 5, 6):
+    for columna in (5, 6, 7):
         letra = get_column_letter(columna)
         celda = hoja.cell(row=fila_total, column=columna, value=f"=SUBTOTAL(9,{letra}2:{letra}{ultima})")
         estilizar_celda_de_datos(celda, FONDO_TOTAL, negrita=True, formato_numero=FORMATO_IMPORTE)
-    hoja.auto_filter.ref = f"A1:F{ultima}"
+    hoja.auto_filter.ref = f"A1:{get_column_letter(len(titulos))}{ultima}"
     hoja.freeze_panes = "C2"
     ajustar_ancho_automatico(hoja, ancho_maximo=40)
     return len(filas)
@@ -418,34 +513,57 @@ def _decidir_tasa_inicial(opciones: dict) -> float:
 
 
 def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame, df_empleados: pd.DataFrame,
-                        encabezado: EncabezadoIsn, opciones: dict, ruta_salida: str) -> ResultadoReporte:
+                        encabezado: EncabezadoIsn, opciones: dict, ruta_salida: str,
+                        pagado: PagadoEnElMes | None = None) -> ResultadoReporte:
     """Arma el .xlsx de ISN a partir de DataFrames (no toca la BD).
 
     df_periodos: periodos que tocan el mes (columnas de consultar_periodos_que_tocan_el_mes).
     df_movimientos: movimientos de esos periodos (columnas de COLUMNAS_MOVIMIENTOS).
     opciones: criterio (CRITERIO_*), tasa_isn (% opcional; si falta, 3% de Jalisco),
     ruta_logo (opcional; si no existe o está dañado el reporte sale sin logo).
+    pagado: recibos pagados en el mes; sin él no existe el criterio por fecha de pago.
     """
-    criterio = opciones.get("criterio", CRITERIO_FECHA_FIN)
+    hay_pagos = pagado is not None and not pagado.periodos.empty
+    criterio = opciones.get("criterio") or (CRITERIO_FECHA_PAGO if pagado is not None else CRITERIO_FECHA_FIN)
     advertencias: list[str] = []
-    if df_periodos.empty:
+    if criterio == CRITERIO_FECHA_PAGO:
+        if not hay_pagos:
+            raise ValueError("No hay recibos de nómina timbrados con fecha de pago en ese mes.")
+    elif df_periodos.empty:
         raise ValueError("No hay periodos que toquen ese mes con los tipos de periodo elegidos.")
     if criterio == CRITERIO_MES_CONTPAQI and df_periodos["Mes"].isna().all():
         raise ValueError("Este esquema no tiene la columna 'mes' en los periodos; elige otro criterio.")
 
     resumenes_por_periodo = calcular_base_e_isn_por_periodo(df_movimientos)
-    resumenes = {c: resumir_criterio(df_periodos, resumenes_por_periodo, encabezado.ejercicio, encabezado.mes, c)
-                 for c in NOMBRES_DE_CRITERIO
-                 if not (c == CRITERIO_MES_CONTPAQI and df_periodos["Mes"].isna().all())}
-    asignados = asignar_periodos_al_mes(df_periodos, encabezado.ejercicio, encabezado.mes, criterio)
+    resumenes = {}
+    if hay_pagos:
+        asignados_por_pago, base_por_pago = preparar_periodos_pagados(
+            df_periodos, df_movimientos, pagado, encabezado.ejercicio, encabezado.mes)
+        resumenes[CRITERIO_FECHA_PAGO] = _resumir_asignados(CRITERIO_FECHA_PAGO, asignados_por_pago, base_por_pago)
+    if not df_periodos.empty:
+        resumenes.update(
+            {c: resumir_criterio(df_periodos, resumenes_por_periodo, encabezado.ejercicio, encabezado.mes, c)
+             for c in NOMBRES_DE_CRITERIO
+             if not (c == CRITERIO_MES_CONTPAQI and df_periodos["Mes"].isna().all())})
+
+    if criterio == CRITERIO_FECHA_PAGO:
+        asignados, base_de_la_tabla, movimientos = asignados_por_pago, base_por_pago, pagado.movimientos
+    else:
+        asignados = asignar_periodos_al_mes(df_periodos, encabezado.ejercicio, encabezado.mes, criterio)
+        base_de_la_tabla, movimientos = resumenes_por_periodo, df_movimientos
+    ponderados = ponderar_movimientos_por_factor(movimientos, asignados)
+
     tasa = _decidir_tasa_inicial(opciones)
     elegido = resumenes[criterio]
     advertencias += advertir_si_la_tasa_no_coincide(elegido.isn_contpaqi, elegido.base, tasa)
+    advertencias += describir_otras_entidades(ponderados, df_empleados)
+    if criterio == CRITERIO_FECHA_PAGO:
+        advertencias += pagado.advertencias
+    visibles = list(advertencias)
     if asignados[asignados["Incluido"]]["IdTipoPeriodo"].nunique() > 1:
         advertencias.append("Hay varios tipos de periodo incluidos: los 'días totales' suman los días de todos "
                             "ellos (no es un solo calendario).")
 
-    ponderados = ponderar_movimientos_por_factor(df_movimientos, asignados)
     base_por_concepto = _agrupar_base_por_concepto(ponderados)
     detalle_conceptos_isn = detallar_conceptos_de_isn(ponderados)
 
@@ -453,22 +571,23 @@ def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame,
     hoja = libro.active
     hoja.title = NOMBRE_HOJA_ISN
     _escribir_titulos_de_hoja_isn(hoja, encabezado, criterio, tasa, opciones.get("ruta_logo"))
-    _escribir_advertencia_visible(hoja, advertencias)
-    filas = _filas_para_tabla_de_periodos(asignados, resumenes_por_periodo)
+    _escribir_advertencia_visible(hoja, visibles or advertencias[:1])
+    filas = _filas_para_tabla_de_periodos(asignados, base_de_la_tabla)
     primera, ultima = _escribir_tabla_de_periodos(hoja, filas, criterio)
     filas_base = len(base_por_concepto)
     _escribir_bloque_de_resultados(hoja, primera, ultima, criterio, max(filas_base, 1), resumenes, ultima + 2,
                                    detalle_conceptos_isn)
     ajustar_ancho_automatico(hoja, ancho_maximo=40, fila_inicial=FILA_ENCABEZADO_PERIODOS)
-    hoja.column_dimensions["A"].width = 38
+    hoja.column_dimensions["A"].width = 52
     hoja.freeze_panes = f"A{FILA_ENCABEZADO_PERIODOS + 1}"
 
     _escribir_hoja_base_por_concepto(libro, base_por_concepto)
-    trabajadores = _escribir_hoja_por_empleado(libro, ponderados, df_empleados)
+    fechas_de_pago = _textos_de_fechas_de_pago(pagado.recibos) if criterio == CRITERIO_FECHA_PAGO else None
+    trabajadores = _escribir_hoja_por_empleado(libro, ponderados, df_empleados, fechas_de_pago)
     acomodar_encabezados_del_libro(libro)  # con los anchos ya definitivos, el texto no queda bajo el logo
     libro.save(ruta_salida)
 
-    resumen = [f"Criterio: {NOMBRES_DE_CRITERIO[criterio]}", f"Días considerados: {elegido.dias}",
+    resumen = [f"Criterio: {NOMBRES_DE_CRITERIO_DEL_ISN[criterio]}", f"Días considerados: {elegido.dias}",
                f"Base del mes: ${elegido.base:,.2f}", f"ISN según ContpaqI: ${elegido.isn_contpaqi:,.2f}",
                f"Tasa usada: {tasa:.2f}%", f"ISN calculado: ${round(elegido.base * tasa / 100, 2):,.2f}"]
     efectiva = calcular_tasa_efectiva_porcentaje(elegido.isn_contpaqi, elegido.base)
@@ -483,34 +602,65 @@ def construir_libro_isn(df_periodos: pd.DataFrame, df_movimientos: pd.DataFrame,
 # ──────────────────────────────────────────────
 # 3. GENERADOR (usa la BD)
 # ──────────────────────────────────────────────
+def _consultar_pagado_en_el_mes(conexion, esquema: EsquemaNominas, ejercicio: int, mes: int,
+                                ids_empleado: set | None) -> PagadoEnElMes:
+    """Trae los recibos pagados en el mes y sus movimientos, de TODOS los tipos de periodo.
+
+    No se filtra por tipo de periodo: un finiquito o una nómina extraordinaria pagada en el mes
+    también causa el impuesto. ids_empleado limita a los departamentos elegidos (None = todos).
+    """
+    primer_dia, ultimo_dia = calcular_limites_del_mes(ejercicio, mes)
+    del_mes = consultar_periodos_que_tocan_el_mes(conexion, esquema, ejercicio, mes)
+    terminan_en_el_mes = [int(i) for i, fin in zip(del_mes["IdPeriodo"], del_mes["FechaFin"])
+                          if primer_dia <= fin.date() <= ultimo_dia]
+    recibos = cfdi_nomina.consultar_recibos(conexion, esquema, ejercicio, mes, terminan_en_el_mes)
+    if ids_empleado is not None:
+        recibos = recibos[recibos["IdEmpleado"].isin(ids_empleado)]
+    pagados = cfdi_nomina.recibos_pagados_en_el_mes(recibos, ejercicio, mes)
+    ids_pagados = sorted(int(i) for i in pagados["IdPeriodo"].unique())
+    movimientos, advertencias = consultar_movimientos(
+        conexion, esquema, sorted(set(ids_pagados) | set(terminan_en_el_mes)))
+    if ids_empleado is not None:
+        movimientos = movimientos[movimientos["IdEmpleado"].isin(ids_empleado)]
+    advertencias += cfdi_nomina.describir_recibos_repetidos(recibos, pagados)
+    advertencias += cfdi_nomina.describir_percepciones_sin_timbrar(movimientos, recibos, terminan_en_el_mes)
+    return PagadoEnElMes(consultar_periodos_por_ids(conexion, esquema, ids_pagados),
+                         cfdi_nomina.movimientos_de_los_recibos(movimientos, pagados), pagados, advertencias)
+
+
 def generar_isn_mensual(datos_conexion: DatosConexion, base_de_datos: str,
                         ruta_salida: str, opciones: dict) -> ResultadoReporte:
     """opciones: ejercicio, mes (obligatorios); ids_tipos_periodo (lista, opcional = todos),
-    criterio (CRITERIO_*), tasa_isn (% opcional, default 3), ids_departamento (lista, opcional),
-    nombre_empresa y ruta_logo (opcionales; los llena la GUI)."""
+    criterio (CRITERIO_*; por omisión la fecha de pago), tasa_isn (% opcional, default 3),
+    ids_departamento (lista, opcional), nombre_empresa y ruta_logo (opcionales; los llena la GUI)."""
     if opciones.get("ejercicio") is None or opciones.get("mes") is None:
         raise ValueError("Falta elegir el ejercicio y el mes del ISN.")
     ejercicio, mes = int(opciones["ejercicio"]), int(opciones["mes"])
+    opciones = {**opciones, "criterio": opciones.get("criterio") or CRITERIO_FECHA_PAGO}
 
     conexion = abrir_conexion(datos_conexion, base_de_datos)
     try:
         esquema = EsquemaNominas.descubrir(conexion)
-        periodos = consultar_periodos_que_tocan_el_mes(conexion, esquema, ejercicio, mes,
-                                                       opciones.get("ids_tipos_periodo"))
-        if periodos.empty:
-            raise ValueError("No hay periodos que toquen ese mes con los tipos de periodo elegidos.")
-        movimientos, advertencias_movimientos = consultar_movimientos(
-            conexion, esquema, [int(i) for i in periodos["IdPeriodo"]])
         empleados = consultar_empleados(conexion, esquema, solo_activos=False,
                                         ids_departamento=opciones.get("ids_departamento"))
+        # Solo los empleados de los departamentos elegidos entran al ISN.
+        ids_empleado = set(empleados["IdEmpleado"]) if opciones.get("ids_departamento") else None
+        pagado = None
+        if esquema.tabla_opcional("recibos"):
+            pagado = _consultar_pagado_en_el_mes(conexion, esquema, ejercicio, mes, ids_empleado)
+        elif opciones["criterio"] == CRITERIO_FECHA_PAGO:
+            raise ValueError("Esta base no tiene la tabla de recibos timbrados (nom10043); elige otro criterio.")
+        periodos = consultar_periodos_que_tocan_el_mes(conexion, esquema, ejercicio, mes,
+                                                       opciones.get("ids_tipos_periodo"))
+        movimientos, advertencias_movimientos = consultar_movimientos(
+            conexion, esquema, [int(i) for i in periodos["IdPeriodo"]])
         empresa = opciones.get("nombre_empresa") or obtener_nombre_empresa(conexion, base_de_datos)
     finally:
         conexion.close()
 
-    if opciones.get("ids_departamento"):
-        # Solo los empleados de los departamentos elegidos entran al ISN.
-        movimientos = movimientos[movimientos["IdEmpleado"].isin(empleados["IdEmpleado"])]
+    if ids_empleado is not None:
+        movimientos = movimientos[movimientos["IdEmpleado"].isin(ids_empleado)]
     resultado = construir_libro_isn(periodos, movimientos, empleados,
-                                    EncabezadoIsn(empresa, ejercicio, mes), opciones, ruta_salida)
-    resultado.advertencias = advertencias_movimientos + resultado.advertencias
+                                    EncabezadoIsn(empresa, ejercicio, mes), opciones, ruta_salida, pagado)
+    resultado.advertencias = list(dict.fromkeys(advertencias_movimientos + resultado.advertencias))
     return resultado

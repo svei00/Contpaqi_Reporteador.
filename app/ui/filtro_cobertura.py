@@ -13,7 +13,7 @@ from reportes.datasets.cobertura import (
     resolver_cobertura_en_periodos)
 from reportes.predefinidos.acumulado_conceptos import VER_POR_CONCEPTO
 from ui.constantes import (
-    CRITERIOS_ISN,
+    CRITERIOS_DEL_MES,
     ETIQUETA_DEL_PERIODO_SEGUN_COBERTURA,
     OPCIONES_DE_COBERTURA,
     OPCIONES_DE_SALIDA,
@@ -71,9 +71,9 @@ class FiltroCobertura:
         etiqueta_criterio.grid(row=6, column=0, sticky="nw", padx=(0, 8), pady=3)
         marco_criterio = tk.Frame(panel, bg=C["card"])
         marco_criterio.grid(row=6, column=1, columnspan=2, sticky="w")
-        self._cobertura_criterio_var = tk.StringVar(value=CRITERIOS_ISN[0][0])
+        self._cobertura_criterio_var = tk.StringVar(value=CRITERIOS_DEL_MES[0][0])
         self._radios_de_criterio_cobertura = {}
-        for valor, texto in CRITERIOS_ISN:
+        for valor, texto in CRITERIOS_DEL_MES:
             radio = self._crear_radio(marco_criterio, texto, valor, self._cobertura_criterio_var, self._update_default_filename)
             radio.pack(anchor="w")
             self._radios_de_criterio_cobertura[valor] = radio
@@ -208,7 +208,7 @@ class FiltroCobertura:
         memoria = perfiles.obtener_memoria_empresa(servidor, base_de_datos)
         if memoria.get("ultima_cobertura") in dict(OPCIONES_DE_COBERTURA):
             self._cobertura_modo_var.set(memoria["ultima_cobertura"])
-        if memoria.get("ultimo_criterio_mes") in dict(CRITERIOS_ISN):
+        if memoria.get("ultimo_criterio_mes") in dict(CRITERIOS_DEL_MES):
             self._cobertura_criterio_var.set(memoria["ultimo_criterio_mes"])
         if memoria.get("ultima_salida") in dict(OPCIONES_DE_SALIDA):
             self._cobertura_salida_var.set(memoria["ultima_salida"])
