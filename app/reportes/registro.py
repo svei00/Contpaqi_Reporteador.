@@ -37,6 +37,7 @@ class ReporteDisponible:
     ruta_generador: str            # "reportes.predefinidos.lista_de_raya:generar_lista_de_raya"
     filtros_usados: tuple[str, ...]  # qué paneles de filtros debe mostrar la GUI
     area: str = AREA_NOMINA          # en qué pestaña aparece
+    etiqueta_de_cantidad: str = "Trabajadores"   # qué cuenta el aviso de "Listo"
 
     def obtener_generador(self):
         """Importa y devuelve la función generar_<reporte>(datos, bd, ruta, opciones)."""
@@ -153,6 +154,17 @@ CATALOGO_REPORTES = [
         ruta_generador="reportes.predefinidos.balanza_comprobacion:generar_balanza_comprobacion",
         filtros_usados=("balanza",),
         area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Cuentas",
+    ),
+    ReporteDisponible(
+        id="auxiliar_cuentas",
+        nombre_visible="Auxiliar y conciliación",
+        descripcion="Cada movimiento de las cuentas elegidas con su saldo y UUID; para los bancos agrega "
+                    "una hoja de conciliación contra el estado de cuenta.",
+        ruta_generador="reportes.predefinidos.auxiliar_cuentas:generar_auxiliar_cuentas",
+        filtros_usados=("auxiliar",),
+        area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Movimientos",
     ),
 ]
 

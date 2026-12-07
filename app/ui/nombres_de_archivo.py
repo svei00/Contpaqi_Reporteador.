@@ -8,9 +8,11 @@ from tkinter import filedialog
 
 from config import perfiles
 from reportes.catalogos_nomina import NOMBRES_MESES
+from reportes.datasets.auxiliar import es_cuenta_completa
 from reportes.datasets.cobertura import COBERTURA_MES
 from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
+from reportes.predefinidos.auxiliar_cuentas import nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import nombre_de_archivo_de_balanza
 from ui.constantes import FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO, PATRONES_DE_NOMBRE_SUGERIDO
 
@@ -42,11 +44,23 @@ class NombresDeArchivo:
             "obligaciones_patronales": self._nombre_sugerido_obligaciones,
             "provision_aguinaldo_vacaciones": self._nombre_sugerido_provision,
             "balanza_comprobacion": self._nombre_sugerido_balanza,
+            "auxiliar_cuentas": self._nombre_sugerido_auxiliar,
         }
 
     def _nombre_sugerido_balanza(self):
         """'Balanza de Comprobacion 10-2026.xlsx', el mismo nombre que usa CONTPAQi."""
         return nombre_de_archivo_de_balanza(*self._periodo_de_balanza_elegido())
+
+    def _nombre_sugerido_auxiliar(self):
+        """'Auxiliar de bancos 01-10-2026 al 31-10-2026.xlsx'; con una fecha mal escrita, sin fechas."""
+        try:
+            desde = convertir_a_fecha(self._auxiliar_del_var.get())
+            hasta = convertir_a_fecha(self._auxiliar_al_var.get())
+        except ValueError:
+            desde = hasta = None
+        # Una cuenta a medio teclear no entra al nombre: dejaría de reconocerse como sugerido.
+        cuentas = (texto if es_cuenta_completa(texto) else "" for texto in self._cuentas_de_auxiliar_elegidas())
+        return nombre_de_archivo_de_auxiliar(*cuentas, desde, hasta)
 
     @staticmethod
     def _fecha_de_hoy_para_nombre():

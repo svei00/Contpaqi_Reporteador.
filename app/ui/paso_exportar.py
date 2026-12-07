@@ -215,8 +215,8 @@ class PasoExportar:
         self._recordar_resultado_de_exportacion(file_path, server, db, sel_ids, reporte_id, memoria_extra)
 
         reporte = obtener_reporte(reporte_id)
-        cantidad = (f"Trabajadores: {resultado.trabajadores}" if reporte.area == AREA_NOMINA
-                    else f"Cuentas: {resultado.filas_exportadas}")
+        contados = resultado.trabajadores if reporte.area == AREA_NOMINA else resultado.filas_exportadas
+        cantidad = f"{reporte.etiqueta_de_cantidad}: {contados}"
         texto = f"Exportacion exitosa\n\nReporte: {reporte.nombre_visible}\n{cantidad}\nArchivo: {file_path}"
         if resultado.archivos_adicionales:
             texto += "\n\nArchivos adicionales:\n" + "\n".join(resultado.archivos_adicionales)

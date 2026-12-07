@@ -15,6 +15,7 @@ from ui.bitacora_e_hilos import BitacoraEHilos
 from ui.catalogos_de_periodos import CatalogosDePeriodos
 from ui.constantes import PASO_SERVIDOR, STEPS
 from ui.controles import Controles
+from ui.filtro_auxiliar import FiltroAuxiliar
 from ui.filtro_balanza import FiltroBalanza
 from ui.filtro_cobertura import FiltroCobertura
 from ui.filtro_comparativo import FiltroComparativo
@@ -64,6 +65,7 @@ class App(PestanasDeArea,
           FiltroComparativo,
           FiltroIsn,
           FiltroBalanza,
+          FiltroAuxiliar,
           CatalogosDePeriodos,
           PasoExportar):
     def __init__(self, root):
@@ -321,7 +323,7 @@ class App(PestanasDeArea,
         
         # La pestaña Contabilidad cambia la lista por esta nota (ver pestanas._mostrar_area).
         self._nota_sin_departamentos = tk.Label(
-            s3, text="No aplica en Contabilidad: la balanza incluye todas las cuentas.", bg=C["card"],
+            s3, text="No aplica en Contabilidad: las cuentas se eligen en el paso 4.", bg=C["card"],
             fg=C["text_dim"], font=("Segoe UI", 9), anchor="w")
         self._marco_de_departamentos = lw = tk.Frame(s3, bg=C["card"])
         lw.pack(fill="x")

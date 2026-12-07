@@ -187,6 +187,7 @@ class PasoEmpresa:
             # Departamentos y periodos son tablas de Nóminas: en una base contable no existen.
             self._set_step(PASO_EMPRESA)
             self._cargar_ejercicios_contables()
+            self._cargar_cuentas_contables()
             return
         self._load_departments()
         self._cargar_catalogos_de_periodos()

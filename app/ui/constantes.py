@@ -93,4 +93,5 @@ PATRONES_DE_NOMBRE_SUGERIDO = [
     r"^Obligaciones patronales( .+[ -]\d{4})?\.xlsx$",                    # "Obligaciones patronales Semanal Noviembre 2026"
     r"^Provision aguinaldo y vacaciones( al \d{2}-\d{2}-\d{4})?\.xlsx$",
     r"^Balanza de Comprobacion \d{2}-\d{4}\.xlsx$",                       # Contabilidad, como CONTPAQi
+    r"^Auxiliar( de bancos| \d{3}-\d{2}-\d{3}( a \d{3}-\d{2}-\d{3})?)( \d{2}-\d{2}-\d{4} al \d{2}-\d{2}-\d{4})?\.xlsx$",
 ]

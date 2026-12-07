@@ -145,7 +145,7 @@ def test_registro_de_reportes():
     assert [r.id for r in CATALOGO_REPORTES] == [
         "trabajadores", "lista_de_raya", "isn_mensual", "validacion_datos",
         "dispersion_bancaria", "comparativo_periodos", "acumulado_conceptos", "altas_bajas",
-        "obligaciones_patronales", "provision_aguinaldo_vacaciones", "balanza_comprobacion"]
+        "obligaciones_patronales", "provision_aguinaldo_vacaciones", "balanza_comprobacion", "auxiliar_cuentas"]
     # Paneles que la GUI debe pintar para los 6 reportes de la iteración 2 (ver el comentario de registro.py).
     paneles = {r.id: r.filtros_usados for r in CATALOGO_REPORTES}
     assert paneles["dispersion_bancaria"] == ("cobertura", "departamentos", "dispersion")
