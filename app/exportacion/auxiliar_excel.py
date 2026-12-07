@@ -1,11 +1,12 @@
-"""El Excel del auxiliar: una hoja con un bloque por cuenta y, para los bancos, su conciliación."""
+"""El Excel del auxiliar: una consulta por cuenta (si hay varias), una hoja con un bloque por cuenta
+y, para los bancos, su conciliación."""
 
 import datetime
 
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
-from exportacion import conciliacion_excel, tabla_reporte
+from exportacion import conciliacion_excel, consulta_por_cuenta, tabla_reporte
 from exportacion.encabezado_reporte import acomodar_encabezados_del_libro
 from exportacion.estilos_excel import (color_de_banda, color_suave_del_azul, configurar_impresion_horizontal,
                                        estilizar_celda_de_datos)
@@ -72,10 +73,16 @@ def _escribir_bloque(hoja, fila: int, columnas: list, cuenta: CuentaDeAuxiliar, 
     return fila + 2
 
 
+def columnas_del_auxiliar(cuentas: list[CuentaDeAuxiliar]) -> list:
+    """Las columnas de moneda extranjera solo salen si alguna cuenta la usa."""
+    con_extranjera = any(c.datos.en_moneda_extranjera for c in cuentas)
+    return COLUMNAS_EN_PESOS + (COLUMNAS_EN_MONEDA_EXTRANJERA if con_extranjera else []) + [COLUMNA_UUID]
+
+
 def escribir_hoja_auxiliar(hoja, cuentas: list[CuentaDeAuxiliar], desde: datetime.date, hasta: datetime.date,
                            opciones: dict):
     con_extranjera = any(c.datos.en_moneda_extranjera for c in cuentas)
-    columnas = COLUMNAS_EN_PESOS + (COLUMNAS_EN_MONEDA_EXTRANJERA if con_extranjera else []) + [COLUMNA_UUID]
+    columnas = columnas_del_auxiliar(cuentas)
     fila_encabezado = tabla_reporte.escribir_encabezado_del_reporte(
         hoja, opciones, f"Auxiliar de cuentas del {desde:%d/%m/%Y} al {hasta:%d/%m/%Y}",
         [texto for texto in ("Solo pólizas afectadas", opciones.get("nota_del_auxiliar")) if texto])
@@ -101,5 +108,8 @@ def guardar_libro_auxiliar(ruta: str, cuentas: list[CuentaDeAuxiliar], desde: da
             conciliacion_excel.escribir_hoja_de_conciliacion(
                 libro.create_sheet(conciliacion_excel.nombre_de_la_hoja(cuenta)), cuenta, hasta,
                 f"{nombre_moneda} ({clave})" if clave else nombre_moneda, opciones)
+    # Con una sola cuenta no hay nada que elegir.
+    if len(cuentas) > 1:
+        consulta_por_cuenta.escribir_consulta(libro, cuentas, desde, hasta, columnas_del_auxiliar(cuentas), opciones)
     acomodar_encabezados_del_libro(libro)
     libro.save(ruta)

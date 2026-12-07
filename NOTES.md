@@ -76,6 +76,9 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Se anotó en el HANDOFF un orden de prioridades y cómo chocan los pedidos sobre la marcha con el
   roadmap original.
 
+- Svei pidió elegir la cuenta con una lista desplegable: la hoja «Consulta por cuenta» la arma con las
+  cuentas que trae el archivo, con fórmulas y sin macros. Probada cambiando de cuenta en Excel.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
@@ -83,6 +86,8 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Un movimiento puede tener varios UUID: unir directo con `AsocCFDIs` duplica importes.
 - La fecha de pago del recibo no siempre es la del periodo: manda la del CFDI.
 - La balanza no va en orden numérico sino por jerarquía de cuentas.
+- La consulta toma cada columna por su letra: sin cuentas en dólares la de UUID salía vacía. Las pruebas
+  siempre incluían una en dólares; se vio al mirar el Excel.
 - El catálogo trae más de mil cuentas: un combo con todas no sirve; se listan las que tienen movimientos.
 - El periodo 13 (ajustes) empieza el 31 de diciembre: no sirve para calcular el corte de diciembre.
 - La balanza generada se llama igual que la de ContpaqI: se pide permiso antes de pisarla.

@@ -29,7 +29,7 @@ especificación de la iteración actual en
 | Reporte | Qué entrega |
 |---|---|
 | **Balanza de comprobación** | Igual a la de ContpaqI (movimientos o saldo no cero, todos los niveles, cuentas de orden): hoja 1 con su mismo acomodo y hoja 2 con logo. Puede compararla al centavo contra el Excel que exportaste de ContpaqI. |
-| **Auxiliar y conciliación** | Cada movimiento de un rango de cuentas y fechas, con saldo corriente y UUID; solo pólizas afectadas (las sin afectar se recuerdan). Por cada banco agrega una hoja de conciliación: se captura el saldo del estado de cuenta, se marca lo que ya aparece y calcula la diferencia. |
+| **Auxiliar y conciliación** | Cada movimiento de un rango de cuentas y fechas, con saldo corriente y UUID; solo pólizas afectadas (las sin afectar se recuerdan). Por cada banco agrega una hoja de conciliación: se captura el saldo del estado de cuenta, se marca lo que ya aparece y calcula la diferencia. Con varias cuentas, la primera hoja las ofrece en una lista desplegable: al elegir una cuenta de mayor entran todas sus subcuentas. |
 
 El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo. El auxiliar pregunta antes de pisar una conciliación ya capturada. En las cuentas en moneda extranjera la conciliación se hace en esa moneda.
 

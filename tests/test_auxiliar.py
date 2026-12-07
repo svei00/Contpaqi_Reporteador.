@@ -129,10 +129,11 @@ def test_avisa_si_no_coincide_con_el_saldo_de_contpaqi():
 
 def test_hay_una_hoja_de_conciliacion_por_banco_y_se_puede_omitir(tmp_path):
     ruta, resultado = _generar(tmp_path)
-    assert load_workbook(ruta).sheetnames == ["Auxiliar", "Conc 102-01-001", "Conc 102-02-001"]
+    assert load_workbook(ruta).sheetnames == ["Consulta por cuenta", "Auxiliar", "Conc 102-01-001",
+                                              "Conc 102-02-001", "Datos consulta"]
     assert resultado.filas_exportadas == 4
     ruta, _ = _generar(tmp_path, con_conciliacion=False, reemplazar=True)
-    assert load_workbook(ruta).sheetnames == ["Auxiliar"]
+    assert load_workbook(ruta).sheetnames == ["Consulta por cuenta", "Auxiliar", "Datos consulta"]
 
 
 def _celda(hoja, texto):
@@ -183,6 +184,59 @@ def test_la_conciliacion_en_dolares_usa_dolares_y_omite_la_revaluacion(tmp_path)
     assert hoja.cell(row=_celda(hoja, "Saldo según libros al 31/10/2026").row, column=4).value == 10.0
     inicio = _celda(hoja, "¿En el estado de cuenta?").row + 1
     assert (hoja.cell(row=inicio, column=5).value, hoja.cell(row=inicio + 1, column=5).value) == (10, None)
+
+
+def test_con_una_sola_cuenta_no_hay_consulta(tmp_path):
+    ruta, _ = _generar(tmp_path, cuentas=_auxiliar("20501001"))
+    assert load_workbook(ruta).sheetnames == ["Auxiliar"]
+
+
+def test_la_lista_desplegable_trae_las_cuentas_del_auxiliar(tmp_path):
+    ruta, _ = _generar(tmp_path)
+    libro = load_workbook(ruta)
+    hoja = libro["Consulta por cuenta"]
+    assert libro.active.title == "Consulta por cuenta"
+    assert libro["Datos consulta"].sheet_state == "hidden"
+    assert [libro["Datos consulta"].cell(row=f, column=15).value for f in (2, 3)] == [
+        "102-01-001  Banco Uno", "102-02-001  Banco Dolares"]
+    assert hoja.data_validations.dataValidation[0].formula1 == "'Datos consulta'!$O$2:$O$3"
+
+
+@pytest.mark.skipif(fabrica.buscar_libreoffice() is None, reason="LibreOffice no está disponible")
+def test_al_elegir_otra_cuenta_cambia_la_consulta(tmp_path):
+    ruta, _ = _generar(tmp_path)
+
+    def consultar(etiqueta, carpeta):
+        libro = load_workbook(ruta)
+        hoja = libro["Consulta por cuenta"]
+        hoja.cell(row=_celda(hoja, "Cuenta:").row, column=4, value=etiqueta)
+        copia = str(tmp_path / f"{carpeta}.xlsx")
+        libro.save(copia)
+        hoja = load_workbook(fabrica.recalcular_con_libreoffice(copia, tmp_path / carpeta),
+                             data_only=True)["Consulta por cuenta"]
+        totales = _celda(hoja, "Totales y saldo final").row
+        # Saldo final, saldo inicial, y (cargo, abono, saldo) de los dos primeros renglones.
+        return (hoja.cell(totales, 8).value, hoja.cell(totales + 1, 8).value,
+                [tuple(hoja.cell(totales + n, c).value for c in (6, 7, 8)) for n in (2, 3)],
+                hoja.cell(totales, 11).value)
+
+    final, inicial, renglones, extranjero = consultar("102-01-001  Banco Uno", "uno")
+    assert (final, inicial) == (1600, 1500)
+    assert [tuple(v or None for v in r) for r in renglones] == [(300, None, 1800), (None, 200, 1600)]
+    assert not extranjero
+    final, inicial, renglones, extranjero = consultar("102-02-001  Banco Dolares", "dolares")
+    assert (final, inicial, extranjero) == (185, 0, 10)
+
+
+@pytest.mark.skipif(fabrica.buscar_libreoffice() is None, reason="LibreOffice no está disponible")
+def test_la_consulta_muestra_el_uuid_tambien_sin_cuentas_en_dolares(tmp_path):
+    solo_pesos = [c for c in _auxiliar() if not c.datos.en_moneda_extranjera] + _auxiliar("20501001")
+    ruta, _ = _generar(tmp_path, cuentas=solo_pesos)
+    hoja = load_workbook(fabrica.recalcular_con_libreoffice(ruta, tmp_path / "rec"),
+                         data_only=True)["Consulta por cuenta"]
+    encabezado = _celda(hoja, "UUID")
+    assert hoja.cell(encabezado.row + 3, encabezado.column).value == "AAA, BBB"
+    assert hoja.cell(encabezado.row + 3, 4).value == "Pago"
 
 
 @pytest.mark.parametrize("cuentas, nombre", [
