@@ -77,6 +77,38 @@
 
 ---
 
+## Pendientes vivos (revisar y tachar conforme se resuelvan)
+
+Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`.
+
+### Con fecha
+
+| Cuándo | Qué revisar |
+|---|---|
+| Antes del 20-dic-2026 | El pago de aguinaldo se calcula en **CONTPAQi Nóminas**: nuestro reporte es una provisión estimada (no considera faltas, incapacidades, días distintos por trabajador ni ISR; usa la fecha de alta). |
+| **Enero de 2027** | Comparar la balanza contra CONTPAQi **con saldos iniciales distintos de cero**: ECA empezó en 2026 y todos los `SaldoIni` valen 0, así que ese camino nunca se ha probado. Revisar también que el ejercicio 2027 se lea por `Ejercicios.Id` (no por el año). |
+| Enero de 2027 | Después de la póliza de cierre del ejercicio 2026, volver a comparar diciembre (periodos 13 y 14 sin probar). |
+
+### Datos de la empresa por confirmar
+
+- En Nóminas de ECA hay trabajadores con entidad federativa (`ClaveEntFed`) distinta de `JAL`.
+  En algunos casos coincide con el estado de nacimiento de la CURP: puede ser error de captura.
+  Si de verdad laboran fuera de Jalisco, el ISN se paga en ese otro estado.
+
+### Dudas técnicas abiertas (no adivinar)
+
+Detalle en `docs/esquema-contabilidad.md`, sección 6: `SaldosCuentas.Tipo` 4 a 6, asociaciones
+de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
+
+### Sin probar o sin terminar
+
+- Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros
+  nueve de nómina solo tienen pruebas automáticas. Falta probar el doble clic en `Reporteador.vbs`.
+- Layout de dispersión **Bancomer/BBVA**: se necesita el manual o archivo de Net Cash.
+- Antes de hacer público el repositorio: purgar el historial (Fase 7).
+
+---
+
 ## 0. Cómo leer este documento
 
 1. **Sección 1** — Hallazgos de la auditoría (Fase 0), con evidencia

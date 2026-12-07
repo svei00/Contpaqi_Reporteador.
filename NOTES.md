@@ -1,0 +1,68 @@
+# NOTES — cómo hemos ido construyendo el Reporteador
+
+Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta está en
+`HANDOFF.md`, sección **Pendientes vivos**. Aquí no van importes ni datos de personas.
+
+**Al cerrar cada sesión de trabajo se agrega una entrada.**
+
+## Cómo trabajamos
+
+1. Se escribe qué se quiere (especificación en `docs/` o en `HANDOFF.md`).
+2. Se descubre la base de datos con consultas `SELECT`. **Nunca se escribe en CONTPAQi** y no
+   se inventan nombres de tablas, columnas ni layouts de banco de memoria.
+3. Se programa en una rama, con pruebas que no necesitan base de datos.
+4. Los números se comparan contra lo que exporta CONTPAQi.
+5. Se une a `main` cuando Svei lo pide.
+
+## Bitácora
+
+### Marzo–abril 2026 — primera versión
+
+- Un solo archivo, `contpaqi_exporter.py`: ventana en Tkinter y conexión a SQL Server con
+  `pyodbc` para exportar los trabajadores a Excel (hecho con ayuda de Gemini).
+- Arreglos de conexión (controlador ODBC, autenticación, nombres de tablas para hallar la
+  empresa), RFC y CURP como texto, autofiltro y subtotales.
+
+### Julio 2026 — auditoría y limpieza de seguridad
+
+- Auditoría completa y roadmap por fases (`HANDOFF.md`).
+- Fase 0.5: `config.json` (traía la contraseña en texto plano) y los Excel con datos
+  personales salieron de git; se agregaron `.gitignore` y `requirements.txt`.
+- La purga del historial se dejó a propósito para el final (Fase 7).
+
+### 3 de diciembre — de un reporte a diez
+
+- Lista de raya horizontal, ISN mensual, validación de datos, NSS con o sin guiones y
+  memoria del último acceso; la contraseña pasó al Administrador de credenciales de Windows.
+- ISN al 3 %, logo por empresa, cobertura por periodo, rango, mes o ejercicio, y seis reportes:
+  dispersión bancaria, comparativo, acumulado, altas y bajas, obligaciones patronales y
+  provisión de aguinaldo y vacaciones.
+- Especificaciones: `docs/espec-iteracion-lista-raya.md` y
+  `docs/espec-iteracion-2-reportes-y-logo.md`.
+- Las carpetas que son paquetes de Python quedaron en `snake_case` (un guion no se puede
+  importar).
+
+### 6 de diciembre — acabado
+
+- Neto a pagar en verde con bandas, columnas agrupadas en Excel y lanzador sin consola
+  (`Reporteador.vbs`). Como no hay consola, los errores fatales se guardan en un archivo.
+
+### 7 de diciembre — orden, pestañas y Contabilidad
+
+- **Orden:** todo el código se mudó a `app/` y la ventana monolítica se dividió en `app/ui/`,
+  un archivo por paso. Lo local de la máquina quedó en `datos/`, fuera de git.
+- **Pestañas** Nómina y Contabilidad; cada una lista solo sus bases y recuerda su empresa.
+- **Cambio de decisión:** sí habrá reportes de Contabilidad (antes quedaban para el futuro),
+  con la condición de cuadrar al centavo contra CONTPAQi.
+- **Esquema contable** descubierto y verificado: `docs/esquema-contabilidad.md`. La balanza
+  reconstruida desde la base coincidió con las de septiembre y octubre de 2026, y la base del
+  ISN por fecha de pago del CFDI coincidió con la cifra de referencia de noviembre.
+
+## Tropiezos que conviene recordar
+
+- `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
+  el año.
+- Un movimiento puede tener varios UUID: unir directo con `AsocCFDIs` duplica importes.
+- La fecha de pago del recibo no siempre es la del periodo: manda la del CFDI.
+- Al dividir la ventana, un `import tkinter` sin el alias `tk` rompió los módulos nuevos; se
+  verificó que los métodos quedaran idénticos comparando su árbol sintáctico.
