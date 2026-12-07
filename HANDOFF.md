@@ -45,7 +45,8 @@
 > Decisión 2:** Svei confirmó que sí se harán reportes de Contabilidad (balanza primero), con la
 > condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. El esquema
 > contable ya está descubierto y verificado (`docs/esquema-contabilidad.md`). **Pendiente:**
-> las tarjetas de esa pestaña, empezando por la balanza.
+> la balanza ya está (ventana y `app/consola.py`); siguen auxiliar, catálogo, pólizas, ISN por
+> fecha de pago y paquete de cierre.
 >
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
@@ -102,6 +103,8 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 ### Sin probar o sin terminar
 
+- Contabilidad: faltan auxiliar de cuentas, catálogo (`cuentas.txt`), pólizas del periodo, ISN por
+  fecha de pago del CFDI y el paquete de cierre.
 - Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros
   nueve de nómina solo tienen pruebas automáticas. Falta probar el doble clic en `Reporteador.vbs`.
 - Layout de dispersión **Bancomer/BBVA**: se necesita el manual o archivo de Net Cash.

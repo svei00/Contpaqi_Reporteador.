@@ -1,7 +1,7 @@
-# Excel SolutionsV — Reporteador de Nóminas ContpaqI
+# Excel SolutionsV — Reporteador ContpaqI
 
 > Genera reportes de Excel listos para usar directamente desde la base SQL de
-> ContpaqI Nóminas, sin abrir el reporteador de ContpaqI.
+> ContpaqI Nóminas y Contabilidad (solo lectura), sin abrir el reporteador de ContpaqI.
 
 La arquitectura y el roadmap están en [HANDOFF.md](HANDOFF.md); la
 especificación de la iteración actual en
@@ -23,6 +23,14 @@ especificación de la iteración actual en
 | **Altas y bajas de personal** | Altas, reingresos y bajas en un rango de fechas (por omisión el mes anterior), con salario, SDI y antigüedad. |
 | **Obligaciones patronales** | Cuotas patronales y obreras por rubro (IMSS, RCV/Infonavit, ISN) de un periodo, rango o mes, para cruzar con el SUA y provisionar. |
 | **Provisión de aguinaldo y vacaciones** | Estimación al corte (aguinaldo proporcional, vacaciones LFT 2023, prima vacacional) con parámetros editables en celdas amarillas. No sustituye el cálculo de ContpaqI. |
+
+### Contabilidad
+
+| Reporte | Qué entrega |
+|---|---|
+| **Balanza de comprobación** | Igual a la de ContpaqI (movimientos o saldo no cero, todos los niveles, cuentas de orden): hoja 1 con su mismo acomodo y hoja 2 con logo. Puede compararla al centavo contra el Excel que exportaste de ContpaqI. |
+
+El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo.
 
 **Logo de la empresa:** en el paso 2 el botón **Logo...** guarda una copia del PNG/JPG
 para esa empresa (carpeta `datos/logos/`, no se versiona). Sale arriba a la
@@ -70,7 +78,8 @@ python app\main.py
 ## Uso
 
 La ventana tiene dos pestañas, **Nómina** y **Contabilidad**. El servidor es común; cada pestaña
-lista las bases de su sistema y recuerda su propia empresa. Contabilidad todavía no tiene reportes.
+lista las bases de su sistema y recuerda su propia empresa. En Contabilidad no hay departamentos:
+se elige ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar.
 
 1. **Servidor** — la app recuerda el último servidor, modo y usuario. Si la
    contraseña está guardada se conecta sola al abrir. "⚡ Auto-Buscar" prueba
@@ -78,7 +87,7 @@ lista las bases de su sistema y recuerda su propia empresa. Contabilidad todaví
 2. **Empresa** — se muestran etiquetadas (`[Nóminas] Nombre (bd)`); la
    última empresa usada se selecciona sola.
 3. **Departamentos** — opcional; sin selección = todos. Se recuerdan por empresa.
-4. **Reporte** — elige una de las 10 tarjetas (pasa el mouse para ver su descripción) y
+4. **Reporte** — elige una tarjeta (pasa el mouse para ver su descripción) y
    sus filtros: cobertura de periodos, concepto de pago y banco (dispersión), periodos A/B y
    umbral (comparativo), fechas (altas y bajas), fecha de corte, días de aguinaldo y % de prima
    (provisión), tasa del ISN... Se recuerdan por empresa. Los nombres de archivo se sugieren
@@ -88,6 +97,18 @@ lista las bases de su sistema y recuerda su propia empresa. Contabilidad todaví
 
 La memoria vive en `datos\profiles.json` (sin contraseñas; no se versiona). La
 contraseña nunca se escribe en disco en texto plano.
+
+## Sin ventana (para otros programas)
+
+Usa el servidor, usuario y contraseña guardados por la ventana:
+
+```powershell
+python app\consola.py balanza --ejercicio 2026 --periodo 10 --salida "D:\carpeta"
+```
+
+Opciones: `--empresa <base>` (por omisión la última de Contabilidad), `--comparar <excel de ContpaqI>`
+y `--reemplazar`. Códigos de salida: 0 bien, 1 error, 2 argumentos mal escritos, 3 generada pero con
+avisos (no coincide o no cuadra).
 
 ## Si un reporte dice que falta una tabla o columna
 
@@ -114,6 +135,7 @@ python -m pytest -q
 Reporteador.vbs, run.bat   # abrir la aplicación
 app/
   main.py                  # punto de entrada
+  consola.py               # reportes sin ventana
   ui/                      # ventana (Tkinter): un módulo por paso y por panel de filtros
   acceso_datos/            # conexión ODBC, introspección de bases y empresas
   mapeo_esquema/           # nombre lógico → tabla/columna real de ContpaqI

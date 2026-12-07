@@ -58,11 +58,19 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   reconstruida desde la base coincidió con las de septiembre y octubre de 2026, y la base del
   ISN por fecha de pago del CFDI coincidió con la cifra de referencia de noviembre.
 
+- **Balanza de comprobación** en la pestaña Contabilidad y por consola (`app/consola.py`).
+  La hoja 1 copia el acomodo de ContpaqI porque el importador de XML la lee; la hoja 2 lleva
+  el formato de la casa. Verificada celda por celda contra septiembre y octubre de 2026.
+  La razón social sale de `GeneralesSQL.ListaEmpresas`.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
   el año.
 - Un movimiento puede tener varios UUID: unir directo con `AsocCFDIs` duplica importes.
 - La fecha de pago del recibo no siempre es la del periodo: manda la del CFDI.
+- La balanza no va en orden numérico sino por jerarquía de cuentas.
+- El periodo 13 (ajustes) empieza el 31 de diciembre: no sirve para calcular el corte de diciembre.
+- La balanza generada se llama igual que la de ContpaqI: se pide permiso antes de pisarla.
 - Al dividir la ventana, un `import tkinter` sin el alias `tk` rompió los módulos nuevos; se
   verificó que los métodos quedaran idénticos comparando su árbol sintáctico.
