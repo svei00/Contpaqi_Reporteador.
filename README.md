@@ -80,7 +80,7 @@ python app\main.py
 
 La ventana tiene dos pestañas, **Nómina** y **Contabilidad**. El servidor es común; cada pestaña
 lista las bases de su sistema y recuerda su propia empresa. En Contabilidad no hay departamentos:
-la balanza pide ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar; el auxiliar pide cuentas (por omisión, todos los bancos) y fechas.
+la balanza pide ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar; el auxiliar pide la cuenta de mayor y la cuenta (por omisión, todos los bancos) y fechas. Los dos desplegables salen del catálogo; para un rango de cuentas de varios grupos se usa la consola.
 
 1. **Servidor** — la app recuerda el último servidor, modo y usuario. Si la
    contraseña está guardada se conecta sola al abrir. "⚡ Auto-Buscar" prueba

@@ -79,6 +79,10 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Svei pidió elegir la cuenta con una lista desplegable: la hoja «Consulta por cuenta» la arma con las
   cuentas que trae el archivo, con fórmulas y sin macros. Probada cambiando de cuenta en Excel.
 
+- Svei prefirió elegir la cuenta **en la app** para que el Excel no crezca: el rango «de/a» se cambió por
+  dos desplegables (cuenta de mayor y cuenta) armados con el catálogo. La hoja de consulta del Excel se
+  quedó para cuando se piden varias; con veinte cuentas de cien movimientos pesa unos cientos de KB.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan

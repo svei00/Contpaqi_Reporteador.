@@ -9,23 +9,24 @@ from openpyxl import load_workbook
 import consola
 import fabrica_datos_raya as fabrica
 from reportes.datasets.auxiliar import (armar_auxiliar, describir_movimientos_sin_afectar, elegir_cuentas,
-                                        es_cuenta_completa, limpiar_codigo, listar_cuentas_para_elegir,
-                                        revisar_contra_saldos_guardados)
+                                        es_cuenta_completa, limpiar_codigo, revisar_contra_saldos_guardados,
+                                        agrupar_cuentas_para_elegir)
 from reportes.predefinidos.auxiliar_cuentas import (construir_libro_auxiliar, nombre_de_archivo_de_auxiliar,
                                                     perderia_capturas)
+from ui.filtro_auxiliar import FiltroAuxiliar
 from ui.nombres_de_archivo import NombresDeArchivo
 
 DESDE, HASTA = datetime.date(2026, 10, 1), datetime.date(2026, 10, 31)
 MONEDAS = {1: ("Peso Mexicano", "MXN"), 2: ("Dólar Americano", "USD")}
 OPCIONES = {"nombre_empresa": "Empresa Demo SA de CV"}
 
-# Id, Codigo, Nombre, Tipo, Afectable, IdMoneda
+# Id, Codigo, Nombre, Tipo, CtaMayor, Afectable, IdMoneda
 CUENTAS = [
-    (1, "10200000", "Bancos", "A", 0, 1),
-    (2, "10201001", "Banco Uno", "A", 1, 1),
-    (3, "10202001", "Banco Dolares", "A", 1, 2),
-    (4, "20500000", "Acreedores", "D", 0, 1),
-    (5, "20501001", "Acreedor Uno", "D", 1, 1),
+    (1, "10200000", "Bancos", "A", 1, 0, 1),
+    (2, "10201001", "Banco Uno", "A", 2, 1, 1),
+    (3, "10202001", "Banco Dolares", "A", 2, 1, 2),
+    (4, "20500000", "Acreedores", "D", 1, 0, 1),
+    (5, "20501001", "Acreedor Uno", "D", 2, 1, 1),
 ]
 RELACIONES = [(1, 2), (1, 3), (4, 5)]
 # IdCuenta, Tipo (1 pesos, 4 moneda extranjera), SaldoIni
@@ -54,7 +55,7 @@ UUIDS = [("M2", "aaa"), ("m2", "bbb"), ("p2", "zzz"), ("p3", "ccc")]
 
 
 def _cuentas():
-    return pd.DataFrame(CUENTAS, columns=["Id", "Codigo", "Nombre", "Tipo", "Afectable", "IdMoneda"])
+    return pd.DataFrame(CUENTAS, columns=["Id", "Codigo", "Nombre", "Tipo", "CtaMayor", "Afectable", "IdMoneda"])
 
 
 def _jerarquia():
@@ -90,11 +91,52 @@ def test_una_cuenta_que_no_existe_se_dice():
         elegir_cuentas(_cuentas(), _jerarquia(), "99900000", "")
 
 
-def test_los_combos_muestran_la_cuenta_con_guiones():
-    lista = listar_cuentas_para_elegir(_cuentas(), _jerarquia(), {2})
-    assert lista == ["102-00-000  Bancos", "102-01-001  Banco Uno"]      # solo con movimientos y su mayor
+def test_los_desplegables_agrupan_por_cuenta_de_mayor_solo_con_movimientos():
+    grupos = agrupar_cuentas_para_elegir(_cuentas(), _jerarquia(), {2, 5})
+    assert grupos == {"102-00-000  Bancos": ["102-01-001  Banco Uno"],
+                      "205-00-000  Acreedores": ["205-01-001  Acreedor Uno"]}
     assert limpiar_codigo("102-01-001  Banco Uno") == "10201001"
     assert es_cuenta_completa("205-01-001") and not es_cuenta_completa("205-0")
+
+
+class _Combo:
+    """Lo mínimo de un desplegable de Tk para probar la lógica sin abrir la ventana."""
+
+    def __init__(self):
+        self.valores, self.texto = [], ""
+
+    def __setitem__(self, llave, valor):
+        self.valores = list(valor)
+
+    def get(self):
+        return self.texto
+
+    def set(self, texto):
+        self.texto = texto
+
+    def current(self, indice):
+        self.texto = self.valores[indice]
+
+
+def _panel():
+    panel = FiltroAuxiliar()
+    panel.auxiliar_grupo_combo, panel.auxiliar_cuenta_combo = _Combo(), _Combo()
+    panel._update_default_filename = lambda: None
+    panel._cuentas_contables_listas({"102-00-000  Bancos": ["102-01-001  Banco Uno", "102-02-001  Banco Dolares"],
+                                     "205-00-000  Acreedores": ["205-01-001  Hugo", "205-01-002  Hugo dos"]})
+    return panel
+
+
+def test_al_elegir_la_cuenta_de_mayor_cambia_el_segundo_desplegable():
+    panel = _panel()
+    assert panel.auxiliar_cuenta_combo.valores == ["(todas)", "102-01-001  Banco Uno", "102-02-001  Banco Dolares"]
+    assert panel._cuentas_de_auxiliar_elegidas() == ("", "")                 # todos los bancos
+    panel.auxiliar_grupo_combo.set("205-00-000  Acreedores")
+    panel._al_elegir_grupo()
+    assert panel.auxiliar_cuenta_combo.valores == ["(todas)", "205-01-001  Hugo", "205-01-002  Hugo dos"]
+    assert panel._cuentas_de_auxiliar_elegidas() == ("205-00-000  Acreedores",) * 2
+    panel.auxiliar_cuenta_combo.set("205-01-002  Hugo dos")
+    assert panel._cuentas_de_auxiliar_elegidas() == ("205-01-002  Hugo dos",) * 2
 
 
 def test_saldo_inicial_acumula_lo_anterior_y_el_corriente_va_en_orden_de_fecha():

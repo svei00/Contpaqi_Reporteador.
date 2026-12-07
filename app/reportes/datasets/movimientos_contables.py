@@ -7,7 +7,7 @@ import pandas as pd
 
 from acceso_datos.ejecutar_consulta import ejecutar_consulta
 
-SQL_CUENTAS_DEL_AUXILIAR = "SELECT Id, Codigo, Nombre, Tipo, Afectable, IdMoneda FROM Cuentas"
+SQL_CUENTAS_DEL_AUXILIAR = "SELECT Id, Codigo, Nombre, Tipo, CtaMayor, Afectable, IdMoneda FROM Cuentas"
 SQL_MONEDAS = "SELECT Id, Nombre, CodigoSAT FROM Monedas"
 SQL_EJERCICIOS = "SELECT * FROM Ejercicios"
 # Saldo con el que arranca el ejercicio: Tipo 1 en pesos y Tipo 4 en moneda extranjera.

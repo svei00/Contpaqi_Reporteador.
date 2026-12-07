@@ -8,8 +8,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from reportes.datasets.balanza import (PREFIJO_DE_AGRUPADOR_INTERNO, TIPOS_DE_CUENTA_DEUDORA, formatear_cuenta,
-                                       ordenar_por_jerarquia)
+from reportes.datasets.balanza import (CUENTA_DE_MAYOR, PREFIJO_DE_AGRUPADOR_INTERNO, TIPOS_DE_CUENTA_DEUDORA,
+                                       formatear_cuenta, ordenar_por_jerarquia)
 from reportes.datasets.saldos_contables import CLASE_POLIZA_AFECTADA, CLASE_POLIZA_SIN_AFECTAR
 
 # Agrupador SAT 102 = Bancos (el mismo criterio que usa el importador de XML).
@@ -132,24 +132,36 @@ def elegir_cuentas(cuentas: pd.DataFrame, jerarquia: pd.DataFrame, desde: str, h
     return elegidas
 
 
-def listar_cuentas_para_elegir(cuentas: pd.DataFrame, jerarquia: pd.DataFrame, con_movimientos: set) -> list[str]:
-    """['100-00-000  Activo', ...] en el orden de CONTPAQi, para los combos de la ventana.
+def agrupar_cuentas_para_elegir(cuentas: pd.DataFrame, jerarquia: pd.DataFrame,
+                                con_movimientos: set) -> dict[str, list[str]]:
+    """{'205-00-000  Acreedores': ['205-01-001  ...', '205-01-002  ...']}, en el orden de CONTPAQi.
 
-    El catálogo trae más de mil cuentas: solo se listan las que han tenido movimientos y sus cuentas
-    de mayor. Cualquier otra se puede teclear.
+    Alimenta los dos desplegables de la ventana. El grupo es la cuenta de mayor de cada cuenta (o su
+    cuenta padre si no tiene). El catálogo trae más de mil cuentas: solo entran las que han tenido
+    movimientos; cualquier otra se puede teclear.
     """
     fila_por_id = {int(f.Id): f for f in cuentas.itertuples(index=False)}
     codigo_por_id = {i: str(f.Codigo).strip() for i, f in fila_por_id.items()}
     relaciones = [(int(f.IdPadre), int(f.IdHijo)) for f in jerarquia.itertuples(index=False)]
     padre_de = {hija: padre for padre, hija in relaciones}
-    visibles = set()
-    for id_cuenta in con_movimientos:
-        while id_cuenta is not None and id_cuenta not in visibles:
-            visibles.add(id_cuenta)
-            id_cuenta = padre_de.get(id_cuenta)
-    return [f"{formatear_cuenta(codigo_por_id[i])}  {str(fila_por_id[i].Nombre).strip()}"
-            for i, _ in ordenar_por_jerarquia(codigo_por_id, relaciones)
-            if i in visibles and not codigo_por_id[i].startswith(PREFIJO_DE_AGRUPADOR_INTERNO)]
+
+    def etiqueta(id_cuenta):
+        return f"{formatear_cuenta(codigo_por_id[id_cuenta])}  {str(fila_por_id[id_cuenta].Nombre).strip()}"
+
+    def su_mayor(id_cuenta):
+        actual, vistas = id_cuenta, set()
+        while actual in fila_por_id and actual not in vistas:
+            if int(fila_por_id[actual].CtaMayor) == CUENTA_DE_MAYOR:
+                return actual
+            vistas.add(actual)
+            actual = padre_de.get(actual)
+        return padre_de.get(id_cuenta, id_cuenta)
+
+    grupos = {}
+    for id_cuenta, _ in ordenar_por_jerarquia(codigo_por_id, relaciones):
+        if id_cuenta in con_movimientos:
+            grupos.setdefault(etiqueta(su_mayor(id_cuenta)), []).append(etiqueta(id_cuenta))
+    return grupos
 
 
 def _texto(valor) -> str:
