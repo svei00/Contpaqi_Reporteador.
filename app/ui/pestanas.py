@@ -1,14 +1,14 @@
 """Pestañas Nómina / Contabilidad: qué empresas y qué pasos se ven en cada una.
 
 El paso 1 (servidor) es común: los dos sistemas viven en el mismo SQL Server. Del paso 2
-en adelante cambia según la pestaña. Contabilidad todavía no tiene reportes: muestra las
-empresas y un aviso en lugar de los pasos 3 a 5.
+en adelante cambia según la pestaña: sus empresas, sus tarjetas de reportes y, en
+Contabilidad, el paso 3 solo dice que no aplica (así los pasos conservan su número).
 """
 
 import tkinter as tk
 
 from config import perfiles
-from reportes.registro import AREA_CONTABILIDAD, AREA_NOMINA, reportes_de_area
+from reportes.registro import AREA_CONTABILIDAD, AREA_NOMINA
 from ui.tema import C
 
 PESTANAS = [(AREA_NOMINA, "Nómina"), (AREA_CONTABILIDAD, "Contabilidad")]
@@ -46,15 +46,16 @@ class PestanasDeArea:
             self._refrescar_combo_de_empresas(self._base_recordada_del_area())
 
     def _mostrar_area(self):
-        """Pinta la pestaña activa y muestra sus pasos (o el aviso, si todavía no tiene reportes)."""
+        """Pinta la pestaña activa y muestra sus departamentos, tarjetas y filtros."""
         for area, (boton, raya) in self._pestanas.items():
             activa = area == self._area
             boton.configure(fg=C["white"] if activa else C["text_dim"])
             raya.configure(bg=C["accent2"] if activa else C["surface"])
-        self._marco_de_reportes.pack_forget()
-        self._marco_sin_reportes.pack_forget()
-        marco = self._marco_de_reportes if reportes_de_area(self._area) else self._marco_sin_reportes
-        marco.pack(fill="x", before=self._encabezado_del_log)
+        es_contabilidad = self._area == AREA_CONTABILIDAD
+        (self._marco_de_departamentos if es_contabilidad else self._nota_sin_departamentos).pack_forget()
+        (self._nota_sin_departamentos if es_contabilidad else self._marco_de_departamentos).pack(fill="x")
+        self._acomodar_tarjetas()
+        self._set_reporte(self._reporte_inicial(), recordar=False)
 
     def _base_recordada_del_area(self):
         """Última empresa usada en la pestaña activa, solo si es del servidor que está escrito."""

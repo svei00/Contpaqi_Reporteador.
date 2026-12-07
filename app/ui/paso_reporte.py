@@ -25,9 +25,10 @@ class PasoReporte:
     # ──────────────────────────────────────────────
     def _construir_paso_reporte(self, body):
         """
-        Paso 4: una tarjeta por reporte de nómina (se generan recorriendo el catálogo, así un
-        reporte nuevo aparece solo) y debajo los paneles de filtros; cada reporte muestra
-        únicamente los paneles que su 'filtros_usados' pide.
+        Paso 4: una tarjeta por reporte (se generan recorriendo el catálogo, así un reporte
+        nuevo aparece solo) y debajo los paneles de filtros; cada reporte muestra
+        únicamente los paneles que su 'filtros_usados' pide. De las tarjetas solo se ven
+        las de la pestaña activa (ver _acomodar_tarjetas).
         """
         s4 = ttk.LabelFrame(body, text="  \U0001f3af  Paso 4 — ¿Qué reporte generar?")
         s4.pack(fill="x", pady=(0, 8))
@@ -36,7 +37,7 @@ class PasoReporte:
         fila_de_tarjetas.pack(fill="x")
         fila_de_tarjetas.columnconfigure(tuple(range(COLUMNAS_DE_TARJETAS_DE_REPORTE)), weight=1, uniform="tarjetas")
         self._tarjetas_de_reporte = {}
-        for posicion, reporte in enumerate(reportes_de_area(AREA_NOMINA)):
+        for reporte in CATALOGO_REPORTES:
             # Tarjeta compacta: solo el nombre (puede ocupar dos renglones). La descripción completa se ve
             # al pasar el mouse y, del reporte elegido, en la línea de abajo.
             tarjeta = self._mk_toggle(fila_de_tarjetas, reporte.nombre_visible, "", False,
@@ -44,8 +45,6 @@ class PasoReporte:
             tarjeta._title_lbl.configure(font=("Segoe UI", 10, "bold"), wraplength=230, justify="left")
             self._poner_tooltip(tarjeta, reporte.descripcion, wraplength=360)
             self._poner_tooltip(tarjeta._title_lbl, reporte.descripcion, wraplength=360)
-            tarjeta.grid(row=posicion // COLUMNAS_DE_TARJETAS_DE_REPORTE, column=posicion % COLUMNAS_DE_TARJETAS_DE_REPORTE,
-                         sticky="nsew", padx=3, pady=3)
             self._tarjetas_de_reporte[reporte.id] = tarjeta
 
         self._descripcion_del_reporte_label = tk.Label(s4, text="", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9),
@@ -84,11 +83,23 @@ class PasoReporte:
                        activebackground=C["card"], selectcolor=C["surface"], font=("Segoe UI", 9), relief="flat").grid(row=1, column=1, sticky="w")
         return panel
 
+    def _acomodar_tarjetas(self):
+        """Muestra en la rejilla solo las tarjetas de la pestaña activa."""
+        for tarjeta in self._tarjetas_de_reporte.values():
+            tarjeta.grid_remove()
+        for posicion, reporte in enumerate(reportes_de_area(self._area)):
+            self._tarjetas_de_reporte[reporte.id].grid(
+                row=posicion // COLUMNAS_DE_TARJETAS_DE_REPORTE, column=posicion % COLUMNAS_DE_TARJETAS_DE_REPORTE,
+                sticky="nsew", padx=3, pady=3)
+
     def _reporte_inicial(self):
-        """Último reporte recordado si todavía existe en el catálogo; si no, Trabajadores."""
-        recordado = self._ultimo_acceso.get("reporte")
-        ids_validos = [reporte.id for reporte in CATALOGO_REPORTES]
-        return recordado if recordado in ids_validos else "trabajadores"
+        """Reporte con el que arranca la pestaña activa: el elegido antes en ella, o el recordado
+        de la sesión pasada si es de Nómina, o el primero de la pestaña."""
+        ids_del_area = [reporte.id for reporte in reportes_de_area(self._area)]
+        for candidato in (self._reporte_por_area.get(self._area), self._ultimo_acceso.get("reporte")):
+            if candidato in ids_del_area:
+                return candidato
+        return ids_del_area[0]
 
     def _set_reporte(self, id_reporte, recordar=True):
         """
@@ -99,11 +110,12 @@ class PasoReporte:
         for id_de_tarjeta, tarjeta in self._tarjetas_de_reporte.items():
             self._pintar_tarjeta(tarjeta, id_de_tarjeta == id_reporte)
         reporte = obtener_reporte(id_reporte)
+        self._reporte_por_area[reporte.area] = id_reporte
         self._descripcion_del_reporte_label.configure(text=reporte.descripcion)
         self._mostrar_paneles_del_reporte(reporte.filtros_usados)
         self._asegurar_catalogos_del_comparativo()
         self._update_default_filename()
-        if recordar:
+        if recordar and reporte.area == AREA_NOMINA:
             self._guardar_acceso_actual(reporte=id_reporte)
 
     def _mostrar_paneles_del_reporte(self, filtros_usados):

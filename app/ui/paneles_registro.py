@@ -25,6 +25,7 @@ from dataclasses import dataclass
 #        "acumulado" ........ "Ver por": concepto / trabajador (se combina con "cobertura")
 #        "fechas" ........... fecha desde / hasta (default: mes anterior) y Altas / Bajas / Ambas
 #        "provision" ........ fecha de corte (default hoy), días de aguinaldo y % de prima vacacional
+#        "balanza" .......... (Contabilidad) ejercicio, periodo y Excel de CONTPAQi para comparar
 #      (las banderas y claves sin panel, como "departamentos", solo documentan qué usa el reporte).
 #   2. Si necesita un panel NUEVO, escribe en una clase de app/ui/ (ver ventana.py) estos métodos:
 #        _construir_panel_<algo>(self, padre) -> tk.Frame   crea los widgets (usa
@@ -69,4 +70,5 @@ PANELES_DE_FILTROS = [
                    "_memoria_de_fechas", "_restaurar_memoria_de_fechas"),
     PanelDeFiltros("provision", "_construir_panel_provision", "_opciones_de_provision",
                    "_memoria_de_provision", "_restaurar_memoria_de_provision"),
+    PanelDeFiltros("balanza", "_construir_panel_balanza", "_opciones_de_balanza"),
 ]

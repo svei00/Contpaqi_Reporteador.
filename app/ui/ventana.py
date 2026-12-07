@@ -15,6 +15,7 @@ from ui.bitacora_e_hilos import BitacoraEHilos
 from ui.catalogos_de_periodos import CatalogosDePeriodos
 from ui.constantes import PASO_SERVIDOR, STEPS
 from ui.controles import Controles
+from ui.filtro_balanza import FiltroBalanza
 from ui.filtro_cobertura import FiltroCobertura
 from ui.filtro_comparativo import FiltroComparativo
 from ui.filtro_dispersion import FiltroDispersion
@@ -62,6 +63,7 @@ class App(PestanasDeArea,
           FiltroFechasYProvision,
           FiltroComparativo,
           FiltroIsn,
+          FiltroBalanza,
           CatalogosDePeriodos,
           PasoExportar):
     def __init__(self, root):
@@ -91,6 +93,7 @@ class App(PestanasDeArea,
 
         # Reporte elegido en el paso 4 (id del CATALOGO_REPORTES).
         self._reporte_id = None
+        self._reporte_por_area = {}   # último reporte elegido en cada pestaña
         # Empresas que devolvió el servidor (TODAS, ya sin las BD del sistema) y el
         # diccionario "texto del combo" -> nombre real de la BD. Las pestañas re-filtran
         # esta lista por tipo de sistema SIN volver a consultar.
@@ -310,20 +313,17 @@ class App(PestanasDeArea,
         self._construir_fila_de_logo(s2, fila=1)
         s2.columnconfigure(1, weight=1)
 
-        # Pasos 3 a 5 van juntos en un marco: la pestaña sin reportes lo cambia por un aviso.
-        self._marco_de_reportes = reportes = tk.Frame(body, bg=C["bg"])
-        self._marco_sin_reportes = tk.Frame(body, bg=C["card"], padx=16, pady=16)
-        tk.Label(self._marco_sin_reportes, text="Todavía no hay reportes de contabilidad. El primero será "
-                 "la balanza de comprobación.", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 10),
-                 anchor="w", justify="left", wraplength=740).pack(fill="x")
-
         # ==========================================
         # PASO 3: DEPARTAMENTOS
         # ==========================================
-        s3 = ttk.LabelFrame(reportes, text="  \U0001f4c2  Paso 3 \u2014 Departamentos (Clic = multiple)")
+        s3 = ttk.LabelFrame(body, text="  \U0001f4c2  Paso 3 \u2014 Departamentos (Clic = multiple)")
         s3.pack(fill="x", pady=(0, 8))
         
-        lw = tk.Frame(s3, bg=C["card"])
+        # La pestaña Contabilidad cambia la lista por esta nota (ver pestanas._mostrar_area).
+        self._nota_sin_departamentos = tk.Label(
+            s3, text="No aplica en Contabilidad: la balanza incluye todas las cuentas.", bg=C["card"],
+            fg=C["text_dim"], font=("Segoe UI", 9), anchor="w")
+        self._marco_de_departamentos = lw = tk.Frame(s3, bg=C["card"])
         lw.pack(fill="x")
         
         self.dept_listbox = tk.Listbox(lw, selectmode=tk.MULTIPLE, bg=C["surface"], fg=C["text"], selectbackground=C["accent"], selectforeground=C["white"], font=("Consolas", 10), height=5, relief="flat", bd=0, activestyle="none", highlightthickness=1, highlightcolor=C["border"], highlightbackground=C["border"])
@@ -336,12 +336,12 @@ class App(PestanasDeArea,
         # ==========================================
         # PASO 4: FILTROS
         # ==========================================
-        self._construir_paso_reporte(reportes)
+        self._construir_paso_reporte(body)
 
         # ==========================================
         # PASO 5: ARCHIVO Y EXPORTACION
         # ==========================================
-        s5 = ttk.LabelFrame(reportes, text="  \U0001f4be  Paso 5 \u2014 Archivo de salida")
+        s5 = ttk.LabelFrame(body, text="  \U0001f4be  Paso 5 \u2014 Archivo de salida")
         s5.pack(fill="x", pady=(0, 10))
         
         tk.Label(s5, text="Ruta:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", padx=(0, 8))
@@ -352,15 +352,15 @@ class App(PestanasDeArea,
         self._mk_btn(s5, "\U0001f4c1 Examinar", self._select_file, "ghost").grid(row=0, column=2, padx=(8, 0))
         s5.columnconfigure(1, weight=1)
 
-        self.progress = ttk.Progressbar(reportes, mode="indeterminate")
+        self.progress = ttk.Progressbar(body, mode="indeterminate")
 
-        self.gen_btn = tk.Button(reportes, text="  \u25b6   Generar Reporte a Excel", command=self._execute, bg=C["success"], fg=C["white"], activebackground="#189B52", activeforeground=C["white"], font=("Segoe UI", 12, "bold"), relief="flat", cursor="hand2", pady=14)
+        self.gen_btn = tk.Button(body, text="  \u25b6   Generar Reporte a Excel", command=self._execute, bg=C["success"], fg=C["white"], activebackground="#189B52", activeforeground=C["white"], font=("Segoe UI", 12, "bold"), relief="flat", cursor="hand2", pady=14)
         self.gen_btn.pack(fill="x", pady=(0, 10))
 
         # ==========================================
         # PANEL DE LOGS (Con botones funcionales)
         # ==========================================
-        self._encabezado_del_log = log_hdr = tk.Frame(body, bg=C["bg"])
+        log_hdr = tk.Frame(body, bg=C["bg"])
         log_hdr.pack(fill="x", pady=(0, 4))
         
         tk.Label(log_hdr, text="\U0001f4cb  Log de actividad", bg=C["bg"], fg=C["text_dim"], font=("Segoe UI", 9, "bold")).pack(side="left")
@@ -380,9 +380,8 @@ class App(PestanasDeArea,
 
         self._status_var = tk.StringVar(value="Listo.")
         
-        # Restaura el último reporte elegido (o Trabajadores) y con eso asigna el nombre
+        # Restaura el último reporte elegido (o el primero de la pestaña) y con eso asigna el nombre
         # inicial del archivo. Va al final porque necesita que ya exista la caja de ruta.
-        self._set_reporte(self._reporte_inicial(), recordar=False)
         self._mostrar_area()
 
     def _set_step(self, step):

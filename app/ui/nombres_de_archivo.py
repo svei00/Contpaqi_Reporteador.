@@ -11,6 +11,7 @@ from reportes.catalogos_nomina import NOMBRES_MESES
 from reportes.datasets.cobertura import COBERTURA_MES
 from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
+from reportes.predefinidos.balanza_comprobacion import nombre_de_archivo_de_balanza
 from ui.constantes import FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO, PATRONES_DE_NOMBRE_SUGERIDO
 
 
@@ -40,7 +41,12 @@ class NombresDeArchivo:
             "altas_bajas": self._nombre_sugerido_altas_bajas,
             "obligaciones_patronales": self._nombre_sugerido_obligaciones,
             "provision_aguinaldo_vacaciones": self._nombre_sugerido_provision,
+            "balanza_comprobacion": self._nombre_sugerido_balanza,
         }
+
+    def _nombre_sugerido_balanza(self):
+        """'Balanza de Comprobacion 10-2026.xlsx', el mismo nombre que usa CONTPAQi."""
+        return nombre_de_archivo_de_balanza(*self._periodo_de_balanza_elegido())
 
     @staticmethod
     def _fecha_de_hoy_para_nombre():

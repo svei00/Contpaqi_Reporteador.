@@ -25,7 +25,7 @@ COLUMNAS_RUTA_EMPRESA = ["rutaempresa", "basedatos", "nombrebasedatos"]
 class BaseDeDatosContpaqi:
     nombre_bd: str
     tipo_sistema: str      # "Nóminas" | "Contabilidad" | "Comercial" | "Otro"
-    nombre_empresa: str    # nombre legible (para Nóminas); si no se sabe, el nombre de la BD
+    nombre_empresa: str    # nombre legible (Nóminas y Contabilidad); si no se sabe, el nombre de la BD
 
 
 def corchetes(nombre: str) -> str:
@@ -82,8 +82,9 @@ def listar_bases_de_datos(datos: DatosConexion) -> list[BaseDeDatosContpaqi]:
             if es_base_del_sistema(nombre_bd):
                 continue
             tipo = clasificar_tipo_sistema(_leer_tablas_de_otra_bd(cursor, nombre_bd, nombres))
-            nombre_empresa = (obtener_nombre_empresa(conexion, nombre_bd)
-                              if tipo == TIPO_NOMINAS else nombre_bd)
+            leer_nombre = {TIPO_NOMINAS: obtener_nombre_empresa,
+                           TIPO_CONTABILIDAD: obtener_nombre_empresa_contable}.get(tipo)
+            nombre_empresa = leer_nombre(conexion, nombre_bd) if leer_nombre else nombre_bd
             resultado.append(BaseDeDatosContpaqi(nombre_bd, tipo, nombre_empresa))
         return resultado
     finally:
@@ -146,6 +147,24 @@ def obtener_nombre_empresa(conexion, base_de_datos: str) -> str:
     """
     try:
         return _buscar_nombre_en_nomgenerales(conexion, base_de_datos) or base_de_datos
+    except Exception:
+        return base_de_datos
+
+
+# ──────────────────────────────────────────────
+# NOMBRE DE LA EMPRESA CONTABLE (GeneralesSQL.ListaEmpresas)
+# ──────────────────────────────────────────────
+def obtener_nombre_empresa_contable(conexion, base_de_datos: str) -> str:
+    """Razón social que CONTPAQi Contabilidad imprime; si algo falla, el nombre de la BD. Nunca lanza.
+
+    La base contable no la guarda (Parametros.RazonSocial viene vacía): está en la lista de
+    empresas de GeneralesSQL, ligada por AliasBDD.
+    """
+    try:
+        cursor = conexion.cursor()
+        cursor.execute("SELECT Nombre FROM GeneralesSQL.dbo.ListaEmpresas WHERE AliasBDD = ?", base_de_datos)
+        fila = cursor.fetchone()
+        return str(fila[0]).strip() if fila and str(fila[0] or "").strip() else base_de_datos
     except Exception:
         return base_de_datos
 

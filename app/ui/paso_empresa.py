@@ -174,8 +174,8 @@ class PasoEmpresa:
 
     def _al_elegir_empresa(self):
         """
-        Empresa elegida: limpia lo dependiente de la anterior, recuerda el acceso,
-        sugiere la carpeta de ESA empresa y carga sus departamentos y periodos.
+        Empresa elegida: limpia lo dependiente de la anterior, recuerda el acceso, sugiere la
+        carpeta de ESA empresa y carga sus departamentos y periodos (o sus ejercicios contables).
         """
         self._generacion_contexto += 1
         self._limpiar_departamentos()
@@ -186,6 +186,7 @@ class PasoEmpresa:
         if self._area == AREA_CONTABILIDAD:
             # Departamentos y periodos son tablas de Nóminas: en una base contable no existen.
             self._set_step(PASO_EMPRESA)
+            self._cargar_ejercicios_contables()
             return
         self._load_departments()
         self._cargar_catalogos_de_periodos()

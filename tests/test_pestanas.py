@@ -21,9 +21,20 @@ def test_cada_pestana_lista_solo_las_bases_de_su_sistema():
     assert _empresas_de(AREA_CONTABILIDAD) == ["ctContable"]
 
 
-def test_los_reportes_actuales_son_todos_de_nomina():
-    assert reportes_de_area(AREA_NOMINA) == CATALOGO_REPORTES
-    assert reportes_de_area(AREA_CONTABILIDAD) == []
+def test_cada_pestana_tiene_sus_reportes():
+    assert [r.id for r in reportes_de_area(AREA_CONTABILIDAD)] == ["balanza_comprobacion"]
+    assert len(reportes_de_area(AREA_NOMINA)) == len(CATALOGO_REPORTES) - 1
+
+
+def test_cada_pestana_arranca_con_su_reporte():
+    app = App.__new__(App)  # sin ventana
+    app._reporte_por_area, app._ultimo_acceso = {}, {"reporte": "isn_mensual"}
+    app._area = AREA_NOMINA
+    assert app._reporte_inicial() == "isn_mensual"
+    app._area = AREA_CONTABILIDAD
+    assert app._reporte_inicial() == "balanza_comprobacion"
+    app._area, app._reporte_por_area = AREA_NOMINA, {AREA_NOMINA: "lista_de_raya"}
+    assert app._reporte_inicial() == "lista_de_raya"
 
 
 def test_cada_pestana_recuerda_su_empresa(tmp_path):

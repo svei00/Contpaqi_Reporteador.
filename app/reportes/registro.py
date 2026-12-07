@@ -141,6 +141,16 @@ CATALOGO_REPORTES = [
         ruta_generador="reportes.predefinidos.provision_aguinaldo_vacaciones:generar_provision_aguinaldo_vacaciones",
         filtros_usados=("provision", "departamentos"),
     ),
+    # ---- Contabilidad ----
+    ReporteDisponible(
+        id="balanza_comprobacion",
+        nombre_visible="Balanza de comprobación",
+        descripcion="Cuentas con movimientos o saldo, igual a la de CONTPAQi; opcionalmente la compara al centavo "
+                    "contra el Excel que exportaste de CONTPAQi.",
+        ruta_generador="reportes.predefinidos.balanza_comprobacion:generar_balanza_comprobacion",
+        filtros_usados=("balanza",),
+        area=AREA_CONTABILIDAD,
+    ),
 ]
 
 

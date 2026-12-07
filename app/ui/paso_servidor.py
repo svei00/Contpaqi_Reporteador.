@@ -155,16 +155,17 @@ class PasoServidor:
     # ──────────────────────────────────────────────
     # MEMORIA DEL ÚLTIMO ACCESO
     # ──────────────────────────────────────────────
-    def _guardar_acceso_actual(self, base_de_datos=None, reporte=None):
+    def _guardar_acceso_actual(self, base_de_datos=None, reporte=None, area_de_la_base=None):
         """
         Guarda servidor, modo, usuario y driver. Si no se indica empresa, se conserva
         la recordada solo si el servidor es el mismo (otra empresa de otro servidor no aplica).
         El reporte elegido se guarda cuando se manda; si no, se conserva el anterior.
-        La empresa de la pestaña Contabilidad se guarda aparte de la de Nómina.
+        La empresa de la pestaña Contabilidad se guarda aparte de la de Nómina;
+        'area_de_la_base' la indica quien termina un reporte, porque el usuario pudo cambiar de pestaña.
         """
         servidor = self.server_combo.get().strip()
         base_contabilidad = None
-        if self._area == AREA_CONTABILIDAD and base_de_datos is not None:
+        if (area_de_la_base or self._area) == AREA_CONTABILIDAD and base_de_datos is not None:
             base_contabilidad, base_de_datos = base_de_datos, None
         if base_de_datos is None:
             anterior = perfiles.obtener_ultimo_acceso()

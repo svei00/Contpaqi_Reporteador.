@@ -43,6 +43,7 @@ NOMBRES_QUE_SUGIERE_LA_APLICACION = [
     "Obligaciones patronales Quincenal 23-24-2026.xlsx",
     "Provision aguinaldo y vacaciones.xlsx",
     "Provision aguinaldo y vacaciones al 03-12-2026.xlsx",
+    "Balanza de Comprobacion 10-2026.xlsx",
 ]
 
 
@@ -66,7 +67,7 @@ def test_cada_reporte_del_catalogo_tiene_su_nombre_y_sus_paneles_existen():
     for panel in PANELES_DE_FILTROS:
         for nombre_de_metodo in (panel.construir, panel.leer_opciones, panel.leer_memoria, panel.restaurar_memoria):
             assert nombre_de_metodo is None or hasattr(App, nombre_de_metodo), f"{panel.clave}: falta App.{nombre_de_metodo}"
-    # Los métodos de nombre sugerido se arman por reporte; no deben faltar para ninguno de los 10.
+    # Los métodos de nombre sugerido se arman por reporte; no deben faltar para ninguno.
     class AppSinVentana(App):
         def __init__(self):  # no se crea la ventana
             pass

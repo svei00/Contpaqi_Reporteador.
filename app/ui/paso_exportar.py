@@ -5,7 +5,7 @@ from tkinter import messagebox
 
 from config import logos, perfiles
 from mapeo_esquema.mapeo_columnas import EsquemaIncompletoError
-from reportes.registro import obtener_reporte
+from reportes.registro import AREA_NOMINA, obtener_reporte
 from ui.constantes import OPCIONES_DE_AGRUPACION, OpcionesInvalidasError, STEPS
 from ui.paneles_registro import PANELES_DE_FILTROS
 
@@ -186,7 +186,9 @@ class PasoExportar:
             )
         except Exception as error:
             self._log(f"No se pudo guardar la memoria de la empresa: {error}", "warning")
-        self._guardar_acceso_actual(db, reporte=reporte_id)
+        area = obtener_reporte(reporte_id).area
+        # El reporte recordado para el próximo arranque es el de Nómina (Contabilidad tiene el suyo fijo).
+        self._guardar_acceso_actual(db, reporte=reporte_id if area == AREA_NOMINA else None, area_de_la_base=area)
 
     def _restaurar_boton_de_generar(self):
         self.progress.stop()
@@ -212,8 +214,10 @@ class PasoExportar:
         self._escribir_resultado_en_log(resultado, file_path)
         self._recordar_resultado_de_exportacion(file_path, server, db, sel_ids, reporte_id, memoria_extra)
 
-        texto = (f"Exportacion exitosa\n\nReporte: {obtener_reporte(reporte_id).nombre_visible}\n"
-                 f"Trabajadores: {resultado.trabajadores}\nArchivo: {file_path}")
+        reporte = obtener_reporte(reporte_id)
+        cantidad = (f"Trabajadores: {resultado.trabajadores}" if reporte.area == AREA_NOMINA
+                    else f"Cuentas: {resultado.filas_exportadas}")
+        texto = f"Exportacion exitosa\n\nReporte: {reporte.nombre_visible}\n{cantidad}\nArchivo: {file_path}"
         if resultado.archivos_adicionales:
             texto += "\n\nArchivos adicionales:\n" + "\n".join(resultado.archivos_adicionales)
         if resultado.advertencias:
