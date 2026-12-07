@@ -1,4 +1,4 @@
-# Excel SolutionsV — Reporteador ContpaqI
+﻿# Excel SolutionsV — Reporteador ContpaqI
 
 > Genera reportes de Excel listos para usar directamente desde la base SQL de
 > ContpaqI Nóminas y Contabilidad (solo lectura), sin abrir el reporteador de ContpaqI.
