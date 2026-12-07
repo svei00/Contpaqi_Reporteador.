@@ -68,6 +68,14 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Svei capturó pólizas sin afectar para probar: se confirmó que son `Clase` = 2 y que CONTPAQi no
   las suma. La balanza las recuerda como pendiente en lugar de decir que no cuadra.
 
+- **Auxiliar y conciliación bancaria** (pedido por Svei para conciliar): una hoja con los movimientos y
+  otra por banco donde se captura el saldo, se marca lo que ya salió en el estado de cuenta y las
+  fórmulas calculan la diferencia. Los cuatro tipos de partida son los del papel de trabajo. La lectura
+  de los PDF queda para el importador de XML.
+- Se confirmó que `SaldosCuentas.Tipo` 4 a 6 son los saldos en moneda extranjera.
+- Se anotó en el HANDOFF un orden de prioridades y cómo chocan los pedidos sobre la marcha con el
+  roadmap original.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
@@ -75,6 +83,7 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - Un movimiento puede tener varios UUID: unir directo con `AsocCFDIs` duplica importes.
 - La fecha de pago del recibo no siempre es la del periodo: manda la del CFDI.
 - La balanza no va en orden numérico sino por jerarquía de cuentas.
+- El catálogo trae más de mil cuentas: un combo con todas no sirve; se listan las que tienen movimientos.
 - El periodo 13 (ajustes) empieza el 31 de diciembre: no sirve para calcular el corte de diciembre.
 - La balanza generada se llama igual que la de ContpaqI: se pide permiso antes de pisarla.
 - El README se guardaba en UTF-16 hasta el 3 de diciembre de 2026; un editor que aún lo creyera

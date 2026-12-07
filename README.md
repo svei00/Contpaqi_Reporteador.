@@ -29,8 +29,9 @@ especificación de la iteración actual en
 | Reporte | Qué entrega |
 |---|---|
 | **Balanza de comprobación** | Igual a la de ContpaqI (movimientos o saldo no cero, todos los niveles, cuentas de orden): hoja 1 con su mismo acomodo y hoja 2 con logo. Puede compararla al centavo contra el Excel que exportaste de ContpaqI. |
+| **Auxiliar y conciliación** | Cada movimiento de un rango de cuentas y fechas, con saldo corriente y UUID; solo pólizas afectadas (las sin afectar se recuerdan). Por cada banco agrega una hoja de conciliación: se captura el saldo del estado de cuenta, se marca lo que ya aparece y calcula la diferencia. |
 
-El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo.
+El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo. El auxiliar pregunta antes de pisar una conciliación ya capturada. En las cuentas en moneda extranjera la conciliación se hace en esa moneda.
 
 **Logo de la empresa:** en el paso 2 el botón **Logo...** guarda una copia del PNG/JPG
 para esa empresa (carpeta `datos/logos/`, no se versiona). Sale arriba a la
@@ -79,7 +80,7 @@ python app\main.py
 
 La ventana tiene dos pestañas, **Nómina** y **Contabilidad**. El servidor es común; cada pestaña
 lista las bases de su sistema y recuerda su propia empresa. En Contabilidad no hay departamentos:
-se elige ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar.
+la balanza pide ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar; el auxiliar pide cuentas (por omisión, todos los bancos) y fechas.
 
 1. **Servidor** — la app recuerda el último servidor, modo y usuario. Si la
    contraseña está guardada se conecta sola al abrir. "⚡ Auto-Buscar" prueba
@@ -105,6 +106,12 @@ Usa el servidor, usuario y contraseña guardados por la ventana:
 ```powershell
 python app\consola.py balanza --ejercicio 2026 --periodo 10 --salida "D:\carpeta"
 ```
+
+```powershell
+python app\consola.py auxiliar --del 01/10/2026 --al 31/10/2026 --salida "D:\carpeta"
+```
+
+El auxiliar admite además `--cuenta-inicial`, `--cuenta-final` (sin ellas salen los bancos) y `--sin-conciliacion`.
 
 Opciones: `--empresa <base>` (por omisión la última de Contabilidad), `--comparar <excel de ContpaqI>`
 y `--reemplazar`. Códigos de salida: 0 bien, 1 error, 2 argumentos mal escritos, 3 generada pero con

@@ -45,8 +45,8 @@
 > Decisión 2:** Svei confirmó que sí se harán reportes de Contabilidad (balanza primero), con la
 > condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. El esquema
 > contable ya está descubierto y verificado (`docs/esquema-contabilidad.md`). **Pendiente:**
-> la balanza ya está (ventana y `app/consola.py`); siguen auxiliar, catálogo, pólizas, ISN por
-> fecha de pago y paquete de cierre.
+> la balanza y el auxiliar con conciliación ya están (ventana y `app/consola.py`); siguen
+> catálogo, pólizas, ISN por fecha de pago y paquete de cierre.
 >
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
@@ -90,20 +90,42 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 | **Enero de 2027** | Comparar la balanza contra CONTPAQi **con saldos iniciales distintos de cero**: ECA empezó en 2026 y todos los `SaldoIni` valen 0, así que ese camino nunca se ha probado. Revisar también que el ejercicio 2027 se lea por `Ejercicios.Id` (no por el año). |
 | Enero de 2027 | Después de la póliza de cierre del ejercicio 2026, volver a comparar diciembre (periodos 13 y 14 sin probar). |
 
+### Prioridades (propuesta del 2026-12-07; falta que Svei la confirme)
+
+| Orden | Qué | Por qué ahí |
+|---|---|---|
+| 1 | ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL` | Es lo que falta para el paquete de cierre; hoy la cifra correcta se saca aparte |
+| 2 | Paquete de cierre (botón y comando) | Para cerrar diciembre en la primera semana de enero |
+| 3 | Probar balanza y auxiliar con saldos iniciales (enero 2027) | Ese camino nunca se ha probado con datos |
+| 4 | Catálogo (`cuentas.txt`), pólizas del periodo y alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
+| 5 | Lectura de estados de cuenta en PDF | Vive en `importar_xml_a_contabilidad` (su Parte 2), que su arquitectura pone después de su Etapa 5 |
+| 6 | Layout BBVA, recibos personalizados, PySide6 y purga del historial | Sin fecha; el layout espera el manual de Net Cash |
+
+**Cómo chocan con este documento los pedidos hechos sobre la marcha:** no rompen nada, cambian el
+orden. Contabilidad (antes «futuro») se adelantó. Cada pantalla nueva en Tkinter es trabajo que
+habría que rehacer en la **Fase 4 (PySide6)**: se propone dejar esa fase para después de los
+reportes de Contabilidad. Los recibos personalizados (Fase 3 y 5) siguen sin hacerse.
+
 ### Datos de la empresa por confirmar
 
 - En Nóminas de ECA hay trabajadores con entidad federativa (`ClaveEntFed`) distinta de `JAL`.
   En algunos casos coincide con el estado de nacimiento de la CURP: puede ser error de captura.
   Si de verdad laboran fuera de Jalisco, el ISN se paga en ese otro estado.
+- La cuenta bancaria en dólares trae en libros un saldo en dólares distinto al del estado de cuenta:
+  revisar la póliza de revaluación de junio de 2026, que lleva importe en dólares.
+- Hay un estado de cuenta de Banregio sin cuenta en el catálogo: darla de alta e identificar el
+  depósito inicial.
 
 ### Dudas técnicas abiertas (no adivinar)
 
-Detalle en `docs/esquema-contabilidad.md`, sección 6: `SaldosCuentas.Tipo` 4 a 6, asociaciones
+Detalle en `docs/esquema-contabilidad.md`, sección 6: asociaciones
 de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 ### Sin probar o sin terminar
 
-- Contabilidad: faltan auxiliar de cuentas, catálogo (`cuentas.txt`), pólizas del periodo, ISN por
+- Contabilidad: el auxiliar no se ha comparado contra el que imprime CONTPAQi (sí contra sus saldos
+  por periodo); falta probar la conciliación con un mes ya capturado completo.
+- Contabilidad: faltan catálogo (`cuentas.txt`), pólizas del periodo, ISN por
   fecha de pago del CFDI y el paquete de cierre.
 - Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros
   nueve de nómina solo tienen pruebas automáticas. Falta probar el doble clic en `Reporteador.vbs`.

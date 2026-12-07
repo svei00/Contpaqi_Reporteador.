@@ -58,6 +58,7 @@ Cada cuenta tiene un renglón por `Tipo`, con una columna por periodo (`Importes
 | 1 | Saldo **al cierre** del periodo p, con signo según la naturaleza. `SaldoIni` es el inicial del ejercicio |
 | 2 | Cargos del periodo p |
 | 3 | Abonos del periodo p |
+| 4, 5, 6 | Lo mismo que 1, 2 y 3 pero **en moneda extranjera** (cuentas con `Cuentas.IdMoneda` ≠ 1) |
 
 Las cuentas de mayor y título ya traen sus saldos acumulados: no hay que sumar hijas.
 
@@ -129,6 +130,16 @@ hasta 7) y una misma póliza puede tener UUID ligados a ella y a sus movimientos
 debe juntar los UUID del movimiento en una celda (y, si no tiene ninguno, los de la póliza);
 un `JOIN` directo con `AsocCFDIs` duplicaría renglones e importes.
 
+### Auxiliar
+
+El saldo inicial de una fecha es `SaldoIni` (Tipo 1; Tipo 4 en moneda extranjera) más los movimientos
+afectados del ejercicio anteriores a esa fecha. El importe en moneda extranjera de cada movimiento es
+`MovimientosPoliza.ImporteME`. `MovimientosPoliza.Fecha` es igual a `Polizas.Fecha`. Verificado: los
+saldos finales de los bancos al cierre de septiembre y octubre de 2026 coinciden con `SaldosCuentas`.
+
+CONTPAQi tiene sus propias tablas de conciliación (`EdoCtaBancos`, `MovtosEdoCtaBancos`,
+`AsocMovtsConciliacion`); en ECA están vacías y este programa no las usa ni escribe en ellas.
+
 ## 5. Nóminas: fecha de pago y entidad federativa
 
 | Dato | Dónde está |
@@ -159,9 +170,7 @@ GROUP BY e.estado
 
 1. **Saldos iniciales distintos de cero:** la empresa empezó en 2026 y todos los `SaldoIni`
    son 0. Falta probar enero de un ejercicio con saldos arrastrados.
-2. **`SaldosCuentas.Tipo` 4, 5 y 6:** tienen muy pocos renglones; probablemente moneda
-   extranjera. La balanza no los usa.
-3. **`AsocCFDIs` sin dueño:** unas cuantas asociaciones no apuntan a ninguna póliza ni
+2. **`AsocCFDIs` sin dueño:** unas cuantas asociaciones no apuntan a ninguna póliza ni
    movimiento (parecen restos de pólizas borradas). El auxiliar las ignora.
-4. **Cuentas de baja:** no hay ninguna, así que no se sabe cómo las trata la balanza.
-5. **`nom10043.Estado` 0 y 4:** se presume sin timbrar y cancelado.
+3. **Cuentas de baja:** no hay ninguna, así que no se sabe cómo las trata la balanza.
+4. **`nom10043.Estado` 0 y 4:** se presume sin timbrar y cancelado.
