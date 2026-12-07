@@ -1,7 +1,7 @@
 """Diagnóstico del esquema de ContpaqI Nóminas.
 
 Uso:
-    python -m herramientas.diagnostico_esquema --servidor SERVER\\COMPAC --usuario sa --bd ctECA [--salida esquema.txt]
+    python app\\herramientas\\diagnostico_esquema.py --servidor SERVER\\COMPAC --usuario sa --bd ctECA [--salida esquema.txt]
 
 Escribe un .txt con: las tablas nom* y su número de filas, las columnas (nombre, tipo) de
 las tablas que usan los reportes, el catálogo de conceptos, los tipos de periodo y los
@@ -13,6 +13,13 @@ La contraseña se pide con getpass (o se toma de keyring si ya se guardó desde 
 
 import argparse
 import getpass
+import os
+import sys
+
+# Se corre como archivo suelto desde la raíz del proyecto: hay que poner app/ en la ruta de búsqueda
+# para que `from acceso_datos...` funcione igual que dentro de la aplicación.
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from acceso_datos.conexion import DatosConexion, abrir_conexion, get_installed_sql_drivers, ordenar_drivers_por_prioridad
 from mapeo_esquema.mapeo_columnas import CANDIDATOS_TABLAS, EsquemaNominas

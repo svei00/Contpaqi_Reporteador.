@@ -86,6 +86,6 @@ def consultar_movimientos(conexion, esquema: EsquemaNominas,
     if historicos is None and actuales is None:
         raise EsquemaIncompletoError(
             "No se encontró ninguna tabla de movimientos (ni histórica ni actual). "
-            "Corre `python -m herramientas.diagnostico_esquema` para ver cómo se llaman.")
+            "Corre `python app\\herramientas\\diagnostico_esquema.py` para ver cómo se llaman.")
     combinados, advertencias = combinar_historicos_y_actuales(historicos, actuales)
     return normalizar_movimientos(combinados), advertencias

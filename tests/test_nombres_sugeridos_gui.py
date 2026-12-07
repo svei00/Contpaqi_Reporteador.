@@ -10,7 +10,9 @@ import os
 
 import pytest
 
-import contpaqi_exporter as gui
+from reportes.registro import CATALOGO_REPORTES
+from ui.paneles_registro import PANELES_DE_FILTROS
+from ui.ventana import App
 
 NOMBRES_QUE_SUGIERE_LA_APLICACION = [
     "Trabajadores Activos al 03-12-2026.xlsx",
@@ -46,30 +48,30 @@ NOMBRES_QUE_SUGIERE_LA_APLICACION = [
 
 @pytest.mark.parametrize("nombre", NOMBRES_QUE_SUGIERE_LA_APLICACION)
 def test_el_patron_reconoce_el_nombre_sugerido(nombre):
-    assert gui.App._es_nombre_sugerido(os.path.join("C:\\salida", nombre))
+    assert App._es_nombre_sugerido(os.path.join("C:\\salida", nombre))
 
 
 @pytest.mark.parametrize("nombre", ["mi_archivo_a_mano.xlsx", "Dispersion de diciembre revisada.xlsx",
                                     "Reporte_Empleados.xlsx", "Comparativo final.xlsx"])
 def test_un_nombre_personalizado_no_se_confunde_con_uno_sugerido(nombre):
-    assert not gui.App._es_nombre_sugerido(nombre)
+    assert not App._es_nombre_sugerido(nombre)
 
 
 def test_cada_reporte_del_catalogo_tiene_su_nombre_y_sus_paneles_existen():
     """Agregar un reporte al catálogo sin darle nombre sugerido o con una clave de panel inexistente se nota aquí."""
-    claves_de_panel = {panel.clave for panel in gui.PANELES_DE_FILTROS}
+    claves_de_panel = {panel.clave for panel in PANELES_DE_FILTROS}
     claves_sin_panel_a_proposito = {"departamentos", "incluir_obligaciones", "nss_con_guiones", "cobertura_ejercicio", "cobertura_salida"}
-    for reporte in gui.CATALOGO_REPORTES:
+    for reporte in CATALOGO_REPORTES:
         assert set(reporte.filtros_usados) <= claves_de_panel | claves_sin_panel_a_proposito, reporte.id
-    for panel in gui.PANELES_DE_FILTROS:
+    for panel in PANELES_DE_FILTROS:
         for nombre_de_metodo in (panel.construir, panel.leer_opciones, panel.leer_memoria, panel.restaurar_memoria):
-            assert nombre_de_metodo is None or hasattr(gui.App, nombre_de_metodo), f"{panel.clave}: falta App.{nombre_de_metodo}"
+            assert nombre_de_metodo is None or hasattr(App, nombre_de_metodo), f"{panel.clave}: falta App.{nombre_de_metodo}"
     # Los métodos de nombre sugerido se arman por reporte; no deben faltar para ninguno de los 10.
-    class AppSinVentana(gui.App):
+    class AppSinVentana(App):
         def __init__(self):  # no se crea la ventana
             pass
     sugeridos = AppSinVentana()._nombres_sugeridos_por_reporte()
-    assert {reporte.id for reporte in gui.CATALOGO_REPORTES} <= set(sugeridos)
+    assert {reporte.id for reporte in CATALOGO_REPORTES} <= set(sugeridos)
 
 
 def _leer_del_proyecto(nombre, codificacion):
@@ -86,7 +88,7 @@ def test_run_bat_solo_delega_en_el_vbs_sin_dejar_consola():
 
 def test_vbs_usa_pythonw_comprueba_librerias_y_no_deja_ventana():
     contenido = _leer_del_proyecto("Reporteador.vbs", "cp1252")
-    assert "pythonw" in contenido and "contpaqi_exporter.py" in contenido
+    assert "pythonw" in contenido and "app\\main.py" in contenido
     assert "pip install -r requirements.txt" in contenido
     for libreria in ("pyodbc", "pandas", "openpyxl", "keyring", "PIL"):
         assert libreria in contenido

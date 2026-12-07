@@ -17,6 +17,9 @@ logos/
 .env
 .env.*
 
+# datos/ junta lo local de esta máquina: profiles.json, logos/ y error_log.txt.
+datos/
+
 # --- Reportes generados con PII (RFC, CURP, salarios) ---
 # Los "Trabajadores Activos al *.xlsx" y cualquier Excel de salida.
 *.xlsx

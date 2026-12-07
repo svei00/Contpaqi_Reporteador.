@@ -113,7 +113,7 @@ CANDIDATOS_COLUMNAS = {
     },
 }
 
-MENSAJE_DIAGNOSTICO = ("Corre `python -m herramientas.diagnostico_esquema` para ver cómo "
+MENSAJE_DIAGNOSTICO = ("Corre `python app\\herramientas\\diagnostico_esquema.py` para ver cómo "
                        "se llaman las tablas y columnas en esta base de datos.")
 
 

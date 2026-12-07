@@ -37,14 +37,14 @@ class ReporteDisponible:
 
 
 # `filtros_usados` son claves de los paneles de la GUI (ver PANELES_DE_FILTROS en
-# contpaqi_exporter.py): "solo_activos", "cobertura", "agrupar_por", "isn"... Algunas claves
+# app/ui/paneles_registro.py): "solo_activos", "cobertura", "agrupar_por", "isn"... Algunas claves
 # no son un panel sino una BANDERA que ajusta otro panel, y otras ("departamentos",
 # "incluir_obligaciones", "nss_con_guiones") solo documentan qué usa el reporte:
 #   "cobertura_ejercicio" -> el panel de cobertura ofrece también "Ejercicio a la fecha".
 #   "cobertura_salida"    -> el panel de cobertura muestra "Salida" (Concentrado / Un bloque por periodo).
 #
 # Claves de panel que traen los 6 reportes de la iteración 2 (ya tienen su panel en la GUI, en
-# PANELES_DE_FILTROS de contpaqi_exporter.py) y las `opciones` que espera cada generador. Las
+# PANELES_DE_FILTROS de app/ui/paneles_registro.py) y las `opciones` que espera cada generador. Las
 # llaves de "cobertura" son las de reportes/datasets/cobertura.py.
 #   "dispersion"  -> concepto_pago (texto; vacío = "NOMINA <etiqueta de la cobertura>"),
 #                    solo_neto_positivo (bool, default True), incluir_efectivo (bool, default True),

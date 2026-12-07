@@ -21,19 +21,23 @@ VERSION_ARCHIVO_PERFILES = 1
 NOMBRE_ARCHIVO_PERFILES = "profiles.json"
 
 # Variable de entorno para apuntar a otro archivo (pruebas, o quien quiera
-# guardar su perfil en otra carpeta). Si no existe, se usa la raíz del proyecto.
+# guardar su perfil en otra carpeta). Si no existe, se usa la carpeta datos/.
 VARIABLE_ENTORNO_RUTA = "CONTPAQI_PERFILES_RUTA"
+
+# Este archivo es app/config/perfiles.py: la raíz del proyecto está tres niveles arriba.
+RAIZ_DEL_PROYECTO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Todo lo local de esta máquina (memoria, logos, errores) va junto y fuera de git.
+CARPETA_DE_DATOS = os.path.join(RAIZ_DEL_PROYECTO, "datos")
 
 
 def ruta_archivo_perfiles(ruta=None):
-    """Decide dónde vive profiles.json: parámetro > variable de entorno > raíz del proyecto."""
+    """Decide dónde vive profiles.json: parámetro > variable de entorno > carpeta datos/."""
     if ruta:
         return ruta
     desde_entorno = os.environ.get(VARIABLE_ENTORNO_RUTA)
     if desde_entorno:
         return desde_entorno
-    raiz_del_proyecto = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(raiz_del_proyecto, NOMBRE_ARCHIVO_PERFILES)
+    return os.path.join(CARPETA_DE_DATOS, NOMBRE_ARCHIVO_PERFILES)
 
 
 def _perfiles_vacios():
@@ -94,6 +98,7 @@ def _guardar_perfiles(perfiles, ruta=None):
     """
     ruta_archivo = ruta_archivo_perfiles(ruta)
     ruta_temporal = ruta_archivo + ".tmp"
+    os.makedirs(os.path.dirname(os.path.abspath(ruta_archivo)), exist_ok=True)
     with open(ruta_temporal, "w", encoding="utf-8") as archivo:
         json.dump(perfiles, archivo, indent=2, ensure_ascii=False)
     os.replace(ruta_temporal, ruta_archivo)

@@ -69,4 +69,4 @@ If Not LibreriasCompletas(pythonw) Then
 End If
 
 ' Lanzar la aplicacion y NO esperar: este script termina y no deja nada abierto.
-shell.Run pythonw & " contpaqi_exporter.py", VENTANA_OCULTA, False
+shell.Run pythonw & " app\main.py", VENTANA_OCULTA, False
