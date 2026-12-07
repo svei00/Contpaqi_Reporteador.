@@ -6,6 +6,7 @@ from tkinter import messagebox
 from config import credenciales, perfiles
 from acceso_datos.conexion import DatosConexion, detect_sql_servers, get_installed_sql_drivers, probar_conexion
 from acceso_datos.introspeccion import listar_bases_de_datos
+from reportes.registro import AREA_CONTABILIDAD
 from ui.constantes import PASO_EMPRESA, PASO_SERVIDOR
 from ui.tema import C
 
@@ -159,14 +160,19 @@ class PasoServidor:
         Guarda servidor, modo, usuario y driver. Si no se indica empresa, se conserva
         la recordada solo si el servidor es el mismo (otra empresa de otro servidor no aplica).
         El reporte elegido se guarda cuando se manda; si no, se conserva el anterior.
+        La empresa de la pestaña Contabilidad se guarda aparte de la de Nómina.
         """
         servidor = self.server_combo.get().strip()
+        base_contabilidad = None
+        if self._area == AREA_CONTABILIDAD and base_de_datos is not None:
+            base_contabilidad, base_de_datos = base_de_datos, None
         if base_de_datos is None:
             anterior = perfiles.obtener_ultimo_acceso()
             base_de_datos = anterior.get("base_de_datos", "") if anterior.get("servidor") == servidor else ""
         try:
             perfiles.guardar_ultimo_acceso(servidor, self._auth_mode, self.user_entry.get().strip(),
-                                           self._active_driver or "", base_de_datos, reporte=reporte)
+                                           self._active_driver or "", base_de_datos, reporte=reporte,
+                                           area=self._area, base_contabilidad=base_contabilidad)
         except Exception as error:
             self._log(f"No se pudo guardar la memoria de último acceso: {error}", "warning")
 
@@ -321,7 +327,7 @@ class PasoServidor:
     def _conexion_automatica_lista(self, servidor, usuario, driver, empresas):
         """Conexión automática exitosa: carga empresas y preselecciona la última usada."""
         self._registrar_conexion_exitosa(servidor, usuario, driver)
-        self._dbs_loaded(empresas, self._ultimo_acceso.get("base_de_datos"))
+        self._dbs_loaded(empresas)
 
     def _conexion_automatica_fallo(self):
         """Falló la conexión automática: queda el paso 1 para que el usuario corrija."""

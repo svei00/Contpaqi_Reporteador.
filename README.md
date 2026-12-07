@@ -25,7 +25,7 @@ especificación de la iteración actual en
 | **Provisión de aguinaldo y vacaciones** | Estimación al corte (aguinaldo proporcional, vacaciones LFT 2023, prima vacacional) con parámetros editables en celdas amarillas. No sustituye el cálculo de ContpaqI. |
 
 **Logo de la empresa:** en el paso 2 el botón **Logo...** guarda una copia del PNG/JPG
-para esa empresa (carpeta `logos/`, junto a `profiles.json`, no se versiona). Sale arriba a la
+para esa empresa (carpeta `datos/logos/`, no se versiona). Sale arriba a la
 izquierda de **todos** los reportes; el título se corre a la derecha para no quedar encima.
 Sin logo (o con uno dañado) el reporte sale igual.
 
@@ -64,17 +64,19 @@ Doble clic en `run.bat` (antes de abrir revisa que estén instaladas las librer�
 alguna lo dice y ofrece correr `pip install -r requirements.txt`), o:
 
 ```powershell
-python contpaqi_exporter.py
+python app\main.py
 ```
 
 ## Uso
+
+La ventana tiene dos pestañas, **Nómina** y **Contabilidad**. El servidor es común; cada pestaña
+lista las bases de su sistema y recuerda su propia empresa. Contabilidad todavía no tiene reportes.
 
 1. **Servidor** — la app recuerda el último servidor, modo y usuario. Si la
    contraseña está guardada se conecta sola al abrir. "⚡ Auto-Buscar" prueba
    las contraseñas *default* de ContpaqI contra el servidor que elegiste.
 2. **Empresa** — se muestran etiquetadas (`[Nóminas] Nombre (bd)`); la
-   última empresa usada se selecciona sola. Marca "Mostrar también bases que no
-   son de Nóminas" para ver Contabilidad/Comercial (aún sin reportes).
+   última empresa usada se selecciona sola.
 3. **Departamentos** — opcional; sin selección = todos. Se recuerdan por empresa.
 4. **Reporte** — elige una de las 10 tarjetas (pasa el mouse para ver su descripción) y
    sus filtros: cobertura de periodos, concepto de pago y banco (dispersión), periodos A/B y
@@ -84,7 +86,7 @@ python contpaqi_exporter.py
 5. **Exportar** — la carpeta de guardado se recuerda por empresa. Si el reporte crea archivos
    adicionales (el `.csv` de la dispersión) aparecen en el log y la app ofrece abrir la carpeta.
 
-La memoria vive en `profiles.json` (sin contraseñas; no se versiona). La
+La memoria vive en `datos\profiles.json` (sin contraseñas; no se versiona). La
 contraseña nunca se escribe en disco en texto plano.
 
 ## Si un reporte dice que falta una tabla o columna
@@ -93,7 +95,7 @@ ContpaqI cambia nombres entre versiones. Corre el diagnóstico (no exporta
 datos de empleados) y comparte el `.txt`:
 
 ```powershell
-python -m herramientas.diagnostico_esquema --servidor "SERVER\COMPAC" --usuario sa --bd NOMBRE_BD --salida esquema.txt
+python app\herramientas\diagnostico_esquema.py --servidor "SERVER\COMPAC" --usuario sa --bd NOMBRE_BD --salida esquema.txt
 ```
 
 ## Pruebas
@@ -109,14 +111,19 @@ python -m pytest -q
 ## Estructura
 
 ```
-contpaqi_exporter.py   # GUI (Tkinter); solo orquesta
-acceso_datos/          # conexión ODBC, introspección de bases y empresas
-mapeo_esquema/         # nombre lógico → tabla/columna real de ContpaqI
-reportes/              # catálogo, datasets y reportes predefinidos
-exportacion/           # estilos de Excel, tint, NSS, fechas en español
-config/                # profiles.json (memoria) y credenciales (keyring)
-herramientas/          # diagnóstico de esquema
-tests/                 # pruebas sin base de datos real
+Reporteador.vbs, run.bat   # abrir la aplicación
+app/
+  main.py                  # punto de entrada
+  ui/                      # ventana (Tkinter): un módulo por paso y por panel de filtros
+  acceso_datos/            # conexión ODBC, introspección de bases y empresas
+  mapeo_esquema/           # nombre lógico → tabla/columna real de ContpaqI
+  reportes/                # catálogo, datasets y reportes predefinidos
+  exportacion/             # estilos de Excel, tint, NSS, fechas en español
+  config/                  # memoria (profiles.json) y credenciales (keyring)
+  herramientas/            # diagnóstico de esquema
+datos/                     # local, fuera de git: profiles.json, logos, error_log.txt
+tests/                     # pruebas sin base de datos real
+docs/                      # especificaciones
 ```
 
 ---

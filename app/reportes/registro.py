@@ -9,6 +9,10 @@ aquí) y se evita un import circular.
 import importlib
 from dataclasses import dataclass, field
 
+# Pestaña de la ventana donde aparece el reporte (y tipo de base de datos sobre la que corre).
+AREA_NOMINA = "nomina"
+AREA_CONTABILIDAD = "contabilidad"
+
 
 @dataclass
 class ResultadoReporte:
@@ -29,6 +33,7 @@ class ReporteDisponible:
     descripcion: str
     ruta_generador: str            # "reportes.predefinidos.lista_de_raya:generar_lista_de_raya"
     filtros_usados: tuple[str, ...]  # qué paneles de filtros debe mostrar la GUI
+    area: str = AREA_NOMINA          # en qué pestaña aparece
 
     def obtener_generador(self):
         """Importa y devuelve la función generar_<reporte>(datos, bd, ruta, opciones)."""
@@ -137,6 +142,10 @@ CATALOGO_REPORTES = [
         filtros_usados=("provision", "departamentos"),
     ),
 ]
+
+
+def reportes_de_area(area: str) -> list[ReporteDisponible]:
+    return [reporte for reporte in CATALOGO_REPORTES if reporte.area == area]
 
 
 def obtener_reporte(id_reporte: str) -> ReporteDisponible:

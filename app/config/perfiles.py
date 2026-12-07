@@ -9,7 +9,8 @@ Forma del archivo:
 {
   "version": 1,
   "ultimo_acceso": {"servidor": ..., "modo_auth": ..., "usuario_sql": ...,
-                    "driver_odbc": ..., "base_de_datos": ..., "reporte": ...},
+                    "driver_odbc": ..., "base_de_datos": ..., "reporte": ...,
+                    "area": ..., "base_contabilidad": ...},
   "empresas": {"SERVIDOR|bd": {"ultima_carpeta_guardado": ..., ...}}
 }
 """
@@ -110,12 +111,14 @@ def obtener_ultimo_acceso(ruta=None):
 
 
 def guardar_ultimo_acceso(servidor, modo_auth, usuario_sql, driver_odbc,
-                          base_de_datos="", reporte=None, ruta=None):
+                          base_de_datos="", reporte=None, ruta=None, area=None, base_contabilidad=None):
     """
     Guarda con qué servidor/usuario/driver/empresa se entró por última vez.
 
     La BD se reemplaza siempre (si cambió el servidor, la BD anterior ya no aplica).
     El reporte, en cambio, se conserva si no se manda uno nuevo.
+    'base_de_datos' es la de Nóminas; la de Contabilidad se recuerda aparte y, igual que la
+    pestaña ('area'), se conserva si no se manda (la empresa, solo si el servidor es el mismo).
     """
     perfiles = cargar_perfiles(ruta)
     anterior = perfiles["ultimo_acceso"]
@@ -127,6 +130,10 @@ def guardar_ultimo_acceso(servidor, modo_auth, usuario_sql, driver_odbc,
         "base_de_datos": base_de_datos,
         "reporte": reporte if reporte is not None else anterior.get("reporte"),
     }
+    if base_contabilidad is None and anterior.get("servidor") == servidor:
+        base_contabilidad = anterior.get("base_contabilidad")
+    opcionales = {"area": area or anterior.get("area"), "base_contabilidad": base_contabilidad}
+    perfiles["ultimo_acceso"].update({clave: valor for clave, valor in opcionales.items() if valor})
     _guardar_perfiles(perfiles, ruta)
 
 

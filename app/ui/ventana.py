@@ -10,6 +10,7 @@ from tkinter import ttk
 
 from config import credenciales, perfiles
 from acceso_datos.conexion import get_installed_sql_drivers
+from reportes.registro import AREA_CONTABILIDAD, AREA_NOMINA
 from ui.bitacora_e_hilos import BitacoraEHilos
 from ui.catalogos_de_periodos import CatalogosDePeriodos
 from ui.constantes import PASO_SERVIDOR, STEPS
@@ -24,6 +25,7 @@ from ui.paso_empresa import PasoEmpresa
 from ui.paso_exportar import PasoExportar
 from ui.paso_reporte import PasoReporte
 from ui.paso_servidor import PasoServidor
+from ui.pestanas import PestanasDeArea
 from ui.tema import C
 
 
@@ -48,7 +50,8 @@ from ui.tema import C
 # ──────────────────────────────────────────────
 # INTERFAZ GRÁFICA PRINCIPAL
 # ──────────────────────────────────────────────
-class App(BitacoraEHilos,
+class App(PestanasDeArea,
+          BitacoraEHilos,
           Controles,
           PasoServidor,
           PasoEmpresa,
@@ -63,7 +66,7 @@ class App(BitacoraEHilos,
           PasoExportar):
     def __init__(self, root):
         self.root = root
-        self.root.title("Excel SolutionsV \u00b7 Reporteador de N\u00f3minas ContpaqI")
+        self.root.title("Excel SolutionsV \u00b7 Reporteador ContpaqI")
         self.root.configure(bg=C["bg"])
         self.root.resizable(True, True)
         self.root.minsize(800, 820)
@@ -71,6 +74,9 @@ class App(BitacoraEHilos,
         # Memoria del último acceso (servidor, modo, usuario, empresa). Sin secretos.
         todos_los_perfiles, self._avisos_de_perfiles = perfiles.cargar_perfiles_con_avisos()
         self._ultimo_acceso = todos_los_perfiles["ultimo_acceso"]
+        # Pestaña activa (Nómina o Contabilidad); se recuerda entre sesiones.
+        recordada = self._ultimo_acceso.get("area")
+        self._area = recordada if recordada in (AREA_NOMINA, AREA_CONTABILIDAD) else AREA_NOMINA
         self._dept_ids      = []
         self._filter_active = True
         self._active_driver = None
@@ -86,8 +92,8 @@ class App(BitacoraEHilos,
         # Reporte elegido en el paso 4 (id del CATALOGO_REPORTES).
         self._reporte_id = None
         # Empresas que devolvió el servidor (TODAS, ya sin las BD del sistema) y el
-        # diccionario "texto del combo" -> nombre real de la BD. El checkbox "Mostrar
-        # también bases que no son de Nóminas" re-filtra esta lista SIN volver a consultar.
+        # diccionario "texto del combo" -> nombre real de la BD. Las pestañas re-filtran
+        # esta lista por tipo de sistema SIN volver a consultar.
         self._empresas_descubiertas = []
         self._texto_a_base_de_datos = {}
         # Catálogos de periodos de la empresa activa (DataFrames de catalogos_nomina).
@@ -165,7 +171,9 @@ class App(BitacoraEHilos,
         hdr.pack_propagate(False)
         
         tk.Label(hdr, text="  \u2b21  Excel SolutionsV", bg=C["accent"], fg=C["white"], font=("Segoe UI", 14, "bold")).pack(side="left", padx=18, pady=10)
-        tk.Label(hdr, text="Reporteador de Nóminas ContpaqI", bg=C["accent"], fg="#BFD9FF", font=("Segoe UI", 10)).pack(side="left", pady=10)
+        tk.Label(hdr, text="Reporteador ContpaqI", bg=C["accent"], fg="#BFD9FF", font=("Segoe UI", 10)).pack(side="left", pady=10)
+
+        self._construir_pestanas(root)
 
         # --- BARRA DE PASOS ---
         self._step_labels = []
@@ -299,19 +307,20 @@ class App(BitacoraEHilos,
         self.load_db_btn = self._mk_btn(s2, "\u21bb Cargar empresas", self._load_databases, "primary")
         self.load_db_btn.grid(row=0, column=2, padx=(8, 0))
 
-        # Por omisi\u00f3n solo se ven las empresas de N\u00f3minas; este checkbox deja ver tambi\u00e9n
-        # Contabilidad, Comercial y otras bases (re-filtra la lista ya descargada).
-        self._mostrar_otras_bases_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(s2, text="Mostrar tambi\u00e9n bases que no son de N\u00f3minas", variable=self._mostrar_otras_bases_var,
-                       command=self._al_cambiar_filtro_de_bases, bg=C["card"], fg=C["text_dim"], activebackground=C["card"],
-                       selectcolor=C["surface"], font=("Segoe UI", 8), relief="flat").grid(row=1, column=1, sticky="w")
-        self._construir_fila_de_logo(s2, fila=2)
+        self._construir_fila_de_logo(s2, fila=1)
         s2.columnconfigure(1, weight=1)
+
+        # Pasos 3 a 5 van juntos en un marco: la pestaña sin reportes lo cambia por un aviso.
+        self._marco_de_reportes = reportes = tk.Frame(body, bg=C["bg"])
+        self._marco_sin_reportes = tk.Frame(body, bg=C["card"], padx=16, pady=16)
+        tk.Label(self._marco_sin_reportes, text="Todavía no hay reportes de contabilidad. El primero será "
+                 "la balanza de comprobación.", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 10),
+                 anchor="w", justify="left", wraplength=740).pack(fill="x")
 
         # ==========================================
         # PASO 3: DEPARTAMENTOS
         # ==========================================
-        s3 = ttk.LabelFrame(body, text="  \U0001f4c2  Paso 3 \u2014 Departamentos (Clic = multiple)")
+        s3 = ttk.LabelFrame(reportes, text="  \U0001f4c2  Paso 3 \u2014 Departamentos (Clic = multiple)")
         s3.pack(fill="x", pady=(0, 8))
         
         lw = tk.Frame(s3, bg=C["card"])
@@ -327,12 +336,12 @@ class App(BitacoraEHilos,
         # ==========================================
         # PASO 4: FILTROS
         # ==========================================
-        self._construir_paso_reporte(body)
+        self._construir_paso_reporte(reportes)
 
         # ==========================================
         # PASO 5: ARCHIVO Y EXPORTACION
         # ==========================================
-        s5 = ttk.LabelFrame(body, text="  \U0001f4be  Paso 5 \u2014 Archivo de salida")
+        s5 = ttk.LabelFrame(reportes, text="  \U0001f4be  Paso 5 \u2014 Archivo de salida")
         s5.pack(fill="x", pady=(0, 10))
         
         tk.Label(s5, text="Ruta:", bg=C["card"], fg=C["text_dim"], font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", padx=(0, 8))
@@ -343,15 +352,15 @@ class App(BitacoraEHilos,
         self._mk_btn(s5, "\U0001f4c1 Examinar", self._select_file, "ghost").grid(row=0, column=2, padx=(8, 0))
         s5.columnconfigure(1, weight=1)
 
-        self.progress = ttk.Progressbar(body, mode="indeterminate")
+        self.progress = ttk.Progressbar(reportes, mode="indeterminate")
 
-        self.gen_btn = tk.Button(body, text="  \u25b6   Generar Reporte a Excel", command=self._execute, bg=C["success"], fg=C["white"], activebackground="#189B52", activeforeground=C["white"], font=("Segoe UI", 12, "bold"), relief="flat", cursor="hand2", pady=14)
+        self.gen_btn = tk.Button(reportes, text="  \u25b6   Generar Reporte a Excel", command=self._execute, bg=C["success"], fg=C["white"], activebackground="#189B52", activeforeground=C["white"], font=("Segoe UI", 12, "bold"), relief="flat", cursor="hand2", pady=14)
         self.gen_btn.pack(fill="x", pady=(0, 10))
 
         # ==========================================
         # PANEL DE LOGS (Con botones funcionales)
         # ==========================================
-        log_hdr = tk.Frame(body, bg=C["bg"])
+        self._encabezado_del_log = log_hdr = tk.Frame(body, bg=C["bg"])
         log_hdr.pack(fill="x", pady=(0, 4))
         
         tk.Label(log_hdr, text="\U0001f4cb  Log de actividad", bg=C["bg"], fg=C["text_dim"], font=("Segoe UI", 9, "bold")).pack(side="left")
@@ -374,6 +383,7 @@ class App(BitacoraEHilos,
         # Restaura el último reporte elegido (o Trabajadores) y con eso asigna el nombre
         # inicial del archivo. Va al final porque necesita que ya exista la caja de ruta.
         self._set_reporte(self._reporte_inicial(), recordar=False)
+        self._mostrar_area()
 
     def _set_step(self, step):
         """Actualiza el color de la barra de pasos en la parte superior."""

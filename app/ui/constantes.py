@@ -1,14 +1,20 @@
 """Textos, opciones y patrones que usan varios modulos de la interfaz."""
 
+from acceso_datos.introspeccion import TIPO_CONTABILIDAD, TIPO_NOMINAS
 from reportes.datasets.cobertura import COBERTURA_EJERCICIO, COBERTURA_MES, COBERTURA_RANGO, COBERTURA_UN_PERIODO
 from reportes.predefinidos.acumulado_conceptos import VER_POR_CONCEPTO, VER_POR_TRABAJADOR
 from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
+from reportes.registro import AREA_CONTABILIDAD, AREA_NOMINA
 
 
 # El paso 4 es nuevo: elegir QUÉ reporte generar (trabajadores, lista de raya, ISN, validación).
 STEPS = ["1  Servidor", "2  Empresa", "3  Departamentos", "4  Reporte", "5  Exportar"]
 # Índices de STEPS para no andar escribiendo números sueltos en el código.
 PASO_SERVIDOR, PASO_EMPRESA, PASO_DEPARTAMENTOS, PASO_REPORTE, PASO_EXPORTAR = range(5)
+
+# Pestaña activa -> tipo de sistema de las bases de datos que se listan en ella.
+TIPO_DE_SISTEMA_DEL_AREA = {AREA_NOMINA: TIPO_NOMINAS, AREA_CONTABILIDAD: TIPO_CONTABILIDAD}
+
 
 class OpcionesInvalidasError(Exception):
     """Falta o está mal un dato que el usuario debe corregir antes de generar (el mensaje ya viene en español claro)."""

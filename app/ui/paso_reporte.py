@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from reportes.registro import CATALOGO_REPORTES, obtener_reporte
+from reportes.registro import AREA_NOMINA, CATALOGO_REPORTES, obtener_reporte, reportes_de_area
 from ui.constantes import COLUMNAS_DE_TARJETAS_DE_REPORTE, OPCIONES_DE_AGRUPACION
 from ui.paneles_registro import PANELES_DE_FILTROS
 from ui.tema import C
@@ -25,7 +25,7 @@ class PasoReporte:
     # ──────────────────────────────────────────────
     def _construir_paso_reporte(self, body):
         """
-        Paso 4: una tarjeta por reporte (se generan recorriendo CATALOGO_REPORTES, así un
+        Paso 4: una tarjeta por reporte de nómina (se generan recorriendo el catálogo, así un
         reporte nuevo aparece solo) y debajo los paneles de filtros; cada reporte muestra
         únicamente los paneles que su 'filtros_usados' pide.
         """
@@ -36,7 +36,7 @@ class PasoReporte:
         fila_de_tarjetas.pack(fill="x")
         fila_de_tarjetas.columnconfigure(tuple(range(COLUMNAS_DE_TARJETAS_DE_REPORTE)), weight=1, uniform="tarjetas")
         self._tarjetas_de_reporte = {}
-        for posicion, reporte in enumerate(CATALOGO_REPORTES):
+        for posicion, reporte in enumerate(reportes_de_area(AREA_NOMINA)):
             # Tarjeta compacta: solo el nombre (puede ocupar dos renglones). La descripción completa se ve
             # al pasar el mouse y, del reporte elegido, en la línea de abajo.
             tarjeta = self._mk_toggle(fila_de_tarjetas, reporte.nombre_visible, "", False,

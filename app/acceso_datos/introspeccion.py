@@ -70,8 +70,7 @@ def listar_bases_de_datos(datos: DatosConexion) -> list[BaseDeDatosContpaqi]:
     """Lista las empresas/BD del servidor con su tipo de sistema y nombre legible.
 
     Oculta SIEMPRE las BD del sistema (SQL Server y las de apoyo de ContpaqI).
-    No filtra por tipo: la GUI decide si muestra solo Nóminas (checkbox
-    "Mostrar también bases que no son de Nóminas").
+    No filtra por tipo: la GUI lo hace según la pestaña (Nómina o Contabilidad).
     """
     conexion = abrir_conexion(datos, timeout=15)
     try:

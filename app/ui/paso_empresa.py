@@ -5,9 +5,10 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from config import logos, perfiles
-from acceso_datos.introspeccion import TIPO_NOMINAS, listar_bases_de_datos
+from acceso_datos.introspeccion import listar_bases_de_datos
 from reportes import catalogos_nomina
-from ui.constantes import PASO_DEPARTAMENTOS, PASO_REPORTE
+from reportes.registro import AREA_CONTABILIDAD
+from ui.constantes import PASO_DEPARTAMENTOS, PASO_EMPRESA, PASO_REPORTE, TIPO_DE_SISTEMA_DEL_AREA
 from ui.tema import C
 
 
@@ -129,30 +130,21 @@ class PasoEmpresa:
             "cargar las empresas",
         )
 
-    def _dbs_loaded(self, empresas, base_recordada=None):
+    def _dbs_loaded(self, empresas):
         """
         Recibe TODAS las empresas del servidor (lista de BaseDeDatosContpaqi), las guarda
-        y llena el combo con las que toca mostrar; elige la recordada (o la primera).
+        y llena el combo con las de la pestaña activa; elige la recordada (o la primera).
         """
         self._empresas_descubiertas = list(empresas)
         if not self._empresas_descubiertas:
             self._log("No se encontraron bases de datos válidas.", "warning")
             return
-        # Si la empresa recordada no es de Nóminas, se enciende el checkbox para poder verla.
-        recordada = next((e for e in self._empresas_descubiertas if e.nombre_bd == base_recordada), None)
-        if recordada is not None and recordada.tipo_sistema != TIPO_NOMINAS:
-            self._mostrar_otras_bases_var.set(True)
-        self._refrescar_combo_de_empresas(base_recordada)
+        self._refrescar_combo_de_empresas(self._base_recordada_del_area())
 
     def _empresas_visibles(self):
-        """Solo las de Nóminas, salvo que el checkbox pida ver también las demás."""
-        if self._mostrar_otras_bases_var.get():
-            return list(self._empresas_descubiertas)
-        return [e for e in self._empresas_descubiertas if e.tipo_sistema == TIPO_NOMINAS]
-
-    def _al_cambiar_filtro_de_bases(self):
-        """Checkbox "Mostrar también bases que no son de Nóminas": re-filtra sin volver a consultar al servidor."""
-        self._refrescar_combo_de_empresas(self._obtener_base_de_datos_elegida())
+        """Las bases del sistema (Nóminas o Contabilidad) que corresponde a la pestaña activa."""
+        tipo = TIPO_DE_SISTEMA_DEL_AREA[self._area]
+        return [e for e in self._empresas_descubiertas if e.tipo_sistema == tipo]
 
     def _refrescar_combo_de_empresas(self, base_a_conservar):
         """
@@ -166,8 +158,13 @@ class PasoEmpresa:
         self._texto_a_base_de_datos = {self._texto_de_empresa(e): e.nombre_bd for e in visibles}
         self.db_combo["values"] = list(self._texto_a_base_de_datos)
         if not visibles:
+            # Sin empresas de este tipo no debe quedar nada de la pestaña anterior.
             self.db_combo.set("")
-            self._log("No hay empresas de Nóminas en este servidor. Marca \"Mostrar también bases que no son de Nóminas\" para ver las demás.", "warning")
+            self._generacion_contexto += 1
+            self._limpiar_departamentos()
+            self._limpiar_catalogos_de_periodos()
+            self._actualizar_vista_del_logo()
+            self._log(f"No hay empresas de {TIPO_DE_SISTEMA_DEL_AREA[self._area]} en este servidor.", "warning")
             return
         nombres = list(self._texto_a_base_de_datos.values())
         self.db_combo.current(nombres.index(base_a_conservar) if base_a_conservar in nombres else 0)
@@ -186,6 +183,10 @@ class PasoEmpresa:
         self._guardar_acceso_actual(self._obtener_base_de_datos_elegida())
         self._update_default_filename(reemplazar_carpeta=True)
         self._actualizar_vista_del_logo()
+        if self._area == AREA_CONTABILIDAD:
+            # Departamentos y periodos son tablas de Nóminas: en una base contable no existen.
+            self._set_step(PASO_EMPRESA)
+            return
         self._load_departments()
         self._cargar_catalogos_de_periodos()
 

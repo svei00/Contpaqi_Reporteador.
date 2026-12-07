@@ -38,6 +38,14 @@
 > carpetas que no son código siguen en kebab-case. Se agregó `resources/` al
 > `.gitignore` (exportaciones de ContpaqI de referencia, con PII).
 >
+> **Revisión 7 (2026-12-07):** (a) Todo el código se mudó a `app/` y el monolito de la GUI
+> (`contpaqi_exporter.py`) se dividió en `app/ui/` (entrada: `app/main.py`); lo local va en
+> `datos/`. Las secciones anteriores citan las rutas viejas. (b) Pestañas **Nómina** y
+> **Contabilidad**; `ReporteDisponible.area` dice en cuál aparece cada reporte. (c) **Cambia la
+> Decisión 2:** Svei confirmó que sí se harán reportes de Contabilidad (balanza primero), con la
+> condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. **Pendiente:**
+> descubrir el esquema contable y las tarjetas de esa pestaña.
+>
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
 > consola `Reporteador.vbs` (pythonw) llamado por `run.bat`, con `error_log.txt` para errores
