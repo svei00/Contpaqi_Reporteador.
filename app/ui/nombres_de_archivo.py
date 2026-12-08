@@ -15,6 +15,7 @@ from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
 from reportes.predefinidos.auxiliar_cuentas import nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import nombre_de_archivo_de_balanza
 from reportes.predefinidos.catalogo_cuentas import nombre_de_archivo_del_catalogo
+from reportes.predefinidos.polizas_del_periodo import nombre_de_archivo_de_polizas
 from reportes.predefinidos.paquete_de_cierre import nombre_de_archivo_del_paquete, ruta_sugerida_del_paquete
 from ui.constantes import FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO, PATRONES_DE_NOMBRE_SUGERIDO
 
@@ -48,12 +49,17 @@ class NombresDeArchivo:
             "balanza_comprobacion": self._nombre_sugerido_balanza,
             "auxiliar_cuentas": self._nombre_sugerido_auxiliar,
             "paquete_de_cierre": self._nombre_sugerido_cierre,
+            "polizas_del_periodo": self._nombre_sugerido_polizas,
             "catalogo_cuentas": nombre_de_archivo_del_catalogo,
         }
 
     def _nombre_sugerido_balanza(self):
         """'Balanza de Comprobacion 10-2026.xlsx', el mismo nombre que usa CONTPAQi."""
         return nombre_de_archivo_de_balanza(*self._periodo_de_balanza_elegido())
+
+    def _nombre_sugerido_polizas(self):
+        """'Polizas 11-2026.xlsx'"""
+        return nombre_de_archivo_de_polizas(*self._periodo_de_polizas_elegido())
 
     def _nombre_sugerido_cierre(self):
         """'Paquete de cierre 11-2026.xlsx' (la carpeta la arma _update_default_filename)."""

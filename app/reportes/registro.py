@@ -167,6 +167,16 @@ CATALOGO_REPORTES = [
         etiqueta_de_cantidad="Movimientos",
     ),
     ReporteDisponible(
+        id="polizas_del_periodo",
+        nombre_visible="Pólizas del periodo",
+        descripcion="Pólizas del mes con sus movimientos; marca las que no cuadran, repiten folio, están sin "
+                    "afectar o no tienen UUID.",
+        ruta_generador="reportes.predefinidos.polizas_del_periodo:generar_polizas_del_periodo",
+        filtros_usados=("polizas",),
+        area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Pólizas",
+    ),
+    ReporteDisponible(
         id="catalogo_cuentas",
         nombre_visible="Catálogo de cuentas",
         descripcion="Todas las cuentas en Excel, y junto a él el cuentas.txt que lee el importador de XML.",

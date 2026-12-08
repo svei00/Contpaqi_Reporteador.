@@ -3,6 +3,7 @@
     python app\\consola.py balanza --ejercicio 2026 --periodo 10 --salida "D:\\carpeta"
     python app\\consola.py auxiliar --del 01/10/2026 --al 31/10/2026 --salida "D:\\carpeta"
     (sin --cuenta-inicial ni --cuenta-final salen todos los bancos)
+    python app\\consola.py polizas --ejercicio 2026 --periodo 11 --salida "D:\\carpeta"
     python app\\consola.py catalogo --salida "D:\\carpeta"
     (deja ahí el Excel y el cuentas.txt)
     python app\\consola.py cierre --periodo 11
@@ -26,6 +27,7 @@ from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.auxiliar_cuentas import generar_auxiliar_cuentas, nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import generar_balanza_comprobacion, nombre_de_archivo_de_balanza
 from reportes.predefinidos.catalogo_cuentas import generar_catalogo_cuentas, nombre_de_archivo_del_catalogo
+from reportes.predefinidos.polizas_del_periodo import generar_polizas_del_periodo, nombre_de_archivo_de_polizas
 from reportes.predefinidos.paquete_de_cierre import (generar_paquete_de_cierre, nombre_de_archivo_del_paquete,
                                                      nombre_de_carpeta_del_mes)
 
@@ -45,8 +47,11 @@ def leer_argumentos(argumentos=None) -> argparse.Namespace:
     auxiliar.add_argument("--cuenta-inicial", default="", help="Por omisión, todos los bancos")
     auxiliar.add_argument("--cuenta-final", default="")
     auxiliar.add_argument("--sin-conciliacion", action="store_true", help="Solo la hoja del auxiliar")
+    polizas = reportes.add_parser("polizas", help="Pólizas del periodo con sus movimientos y avisos")
+    polizas.add_argument("--ejercicio", type=int, required=True)
+    polizas.add_argument("--periodo", type=int, required=True, choices=range(1, 13), metavar="1-12")
     catalogo = reportes.add_parser("catalogo", help="Catálogo de cuentas en Excel y cuentas.txt")
-    for reporte in (balanza, auxiliar, catalogo):
+    for reporte in (balanza, auxiliar, polizas, catalogo):
         reporte.add_argument("--salida", required=True, help="Carpeta donde guardar")
         reporte.add_argument("--empresa", help="Base de datos; por omisión la última usada en Contabilidad")
         reporte.add_argument("--reemplazar", action="store_true",
@@ -93,6 +98,13 @@ def preparar_auxiliar(opciones_de_consola):
              "con_conciliacion": not opciones_de_consola.sin_conciliacion})
 
 
+def preparar_polizas(opciones_de_consola):
+    """(generador, nombre de archivo, opciones propias) de las pólizas del periodo."""
+    return (generar_polizas_del_periodo,
+            nombre_de_archivo_de_polizas(opciones_de_consola.ejercicio, opciones_de_consola.periodo),
+            {"ejercicio": opciones_de_consola.ejercicio, "periodo": opciones_de_consola.periodo})
+
+
 def preparar_catalogo(opciones_de_consola):
     """(generador, nombre de archivo, opciones propias) del catálogo de cuentas."""
     return generar_catalogo_cuentas, nombre_de_archivo_del_catalogo(), {}
@@ -126,7 +138,7 @@ def preparar_cierre(opciones_de_consola):
 
 
 PREPARADORES = {"balanza": preparar_balanza, "auxiliar": preparar_auxiliar, "catalogo": preparar_catalogo,
-                "cierre": preparar_cierre}
+                "polizas": preparar_polizas, "cierre": preparar_cierre}
 
 
 def correr_reporte(opciones_de_consola) -> int:

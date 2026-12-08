@@ -46,7 +46,7 @@
 > condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. El esquema
 > contable ya está descubierto y verificado (`docs/esquema-contabilidad.md`). **Pendiente:**
 > la balanza, el auxiliar con conciliación y el paquete de cierre ya están (ventana y
-> `app/consola.py`), igual que el catálogo; siguen las pólizas (el ISN por fecha de pago ya está).
+> `app/consola.py`), igual que el catálogo y las pólizas del periodo (el ISN por fecha de pago ya está).
 >
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
@@ -97,7 +97,7 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 | 1 | ~~ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL`~~ | **Hecho el 2026-12-07** |
 | 2 | ~~Paquete de cierre (botón y comando)~~ | **Hecho el 2026-12-07** |
 | 3 | Probar balanza y auxiliar con saldos iniciales (enero 2027) | Ese camino nunca se ha probado con datos |
-| 4 | ~~Catálogo (`cuentas.txt`)~~ (hecho el 2026-12-07), pólizas del periodo y alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
+| 4 | ~~Catálogo (`cuentas.txt`) y pólizas del periodo~~ (hechos el 2026-12-07); falta alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
 | 5 | Lectura de estados de cuenta en PDF | Vive en `importar_xml_a_contabilidad` (su Parte 2), que su arquitectura pone después de su Etapa 5 |
 | 6 | Layout BBVA, recibos personalizados, PySide6 y purga del historial | Sin fecha; el layout espera el manual de Net Cash |
 
@@ -127,7 +127,10 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 - Contabilidad: el auxiliar no se ha comparado contra el que imprime CONTPAQi (sí contra sus saldos
   por periodo); falta probar la conciliación con un mes ya capturado completo.
-- Contabilidad: faltan las pólizas del periodo.
+- Contabilidad: falta alimentar el papel de trabajo (hoja «Para pegar», precarga de la conciliación,
+  provisiones por periodo).
+- Pólizas del periodo: ECA no tiene pólizas descuadradas ni folios repetidos; esas marcas solo tienen
+  pruebas automáticas. «Sin UUID» no siempre es un error.
 - Catálogo: en ECA no hay cuentas dadas de baja ni con dígito agrupador, segmento o consumo, así que
   esas columnas del `cuentas.txt` no se han comparado (el reporte avisa si una empresa las usa).
 - Paquete de cierre: no separa IMSS de CEAV ni arma la hoja «Para pegar» del papel de trabajo; al volver

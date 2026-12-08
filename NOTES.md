@@ -96,6 +96,10 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 - **Catálogo de cuentas** en Excel y como `cuentas.txt`: el de ECA salió idéntico byte por byte al
   exportado desde ContpaqI, y el importador de XML lee lo mismo de los dos.
 
+- **Pólizas del periodo** para revisar cada importación: las de octubre de 2026 suman los mismos cargos
+  que la balanza. El folio se numera por tipo de póliza y vuelve a empezar cada mes, así que «repetido»
+  se mide dentro del mes.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
