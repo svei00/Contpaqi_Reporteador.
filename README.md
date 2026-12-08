@@ -30,6 +30,7 @@ especificación de la iteración actual en
 |---|---|
 | **Balanza de comprobación** | Igual a la de ContpaqI (movimientos o saldo no cero, todos los niveles, cuentas de orden): hoja 1 con su mismo acomodo y hoja 2 con logo. Puede compararla al centavo contra el Excel que exportaste de ContpaqI. |
 | **Auxiliar y conciliación** | Cada movimiento de un rango de cuentas y fechas, con saldo corriente y UUID; solo pólizas afectadas (las sin afectar se recuerdan). Por cada banco agrega una hoja de conciliación: se captura el saldo del estado de cuenta, se marca lo que ya aparece y calcula la diferencia. Con varias cuentas, la primera hoja las ofrece en una lista desplegable: al elegir una cuenta de mayor entran todas sus subcuentas. |
+| **Catálogo de cuentas** | Todas las cuentas en Excel (nivel, naturaleza, afectable, agrupador SAT, rubro NIF) y, en la misma carpeta, el `cuentas.txt` de ancho fijo que lee el importador de XML, igual al que exporta ContpaqI. Si ya había un `cuentas.txt` distinto, lo guarda como `cuentas (anterior).txt` y dice qué cuentas cambiaron. |
 | **Paquete de cierre** | De una vez, en la carpeta del mes dentro de la del cliente (`11. Noviembre`): balanza del mes anterior, auxiliar de 205-01 de enero a fin de mes, ISN, y lista de raya y obligaciones patronales del mes (una por tipo de periodo), más un índice con enlaces y lo que hay que revisar. Si ya está el Excel de la balanza exportado de ContpaqI, no lo toca: genera la propia aparte y las compara. |
 
 El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo. El auxiliar pregunta antes de pisar una conciliación ya capturada. En las cuentas en moneda extranjera la conciliación se hace en esa moneda.
@@ -112,6 +113,10 @@ python app\consola.py balanza --ejercicio 2026 --periodo 10 --salida "D:\carpeta
 
 ```powershell
 python app\consola.py auxiliar --del 01/10/2026 --al 31/10/2026 --salida "D:\carpeta"
+```
+
+```powershell
+python app\consola.py catalogo --salida "D:\carpeta"
 ```
 
 El auxiliar admite además `--cuenta-inicial`, `--cuenta-final` (sin ellas salen los bancos) y `--sin-conciliacion`.

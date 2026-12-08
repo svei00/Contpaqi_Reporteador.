@@ -167,6 +167,15 @@ CATALOGO_REPORTES = [
         etiqueta_de_cantidad="Movimientos",
     ),
     ReporteDisponible(
+        id="catalogo_cuentas",
+        nombre_visible="Catálogo de cuentas",
+        descripcion="Todas las cuentas en Excel, y junto a él el cuentas.txt que lee el importador de XML.",
+        ruta_generador="reportes.predefinidos.catalogo_cuentas:generar_catalogo_cuentas",
+        filtros_usados=(),
+        area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Cuentas",
+    ),
+    ReporteDisponible(
         id="paquete_de_cierre",
         nombre_visible="Paquete de cierre",
         descripcion="De una vez: balanza del mes anterior, auxiliar de 205-01, ISN, lista de raya y obligaciones "

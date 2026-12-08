@@ -88,6 +88,7 @@ PATRONES_DE_NOMBRE_SUGERIDO = [
     r"^Lista de raya( .+ (Acumulado )?\d+(-\d+)?-\d{4}( \(\d{2}-\d{2} al \d{2}-\d{2}\))?| .+ [^\W\d_]+ \d{4})?\.xlsx$",
     r"^ISN \S+ \d{4}\.xlsx$",
     r"^Paquete de cierre \d{2}-\d{4}\.xlsx$",
+    r"^Catalogo de cuentas al \d{2}-\d{2}-\d{4}\.xlsx$",
     r"^Validacion de datos al \d{2}-\d{2}-\d{4}\.xlsx$",
     # Reportes de la iteración 2. Sin cobertura/fechas todavía elegidas, el nombre es solo el prefijo.
     r"^Dispersion( .+[ -]\d{4})?\.xlsx$",                                  # "Dispersion Semanal 48-2026" / "... Noviembre 2026"

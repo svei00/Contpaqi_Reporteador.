@@ -44,6 +44,15 @@ como cuenta cero.
 > En `cuentas.txt`, la columna que el importador de XML llama «nivel» es en realidad
 > `CtaMayor`.
 
+### El `cuentas.txt` de ancho fijo
+
+Renglones `F` (cuenta de flujo, `Parametros.CtaFlujo`), `C` (una cuenta, 228 caracteres) y `RF`
+(`RubrosNIF.Codigo` de la cuenta de arriba, vía `Cuentas.IdRubro`). En el renglón `C`, después del código,
+nombre, nombre en otro idioma y código del padre van: `Tipo`, `EsBaja`, `CtaMayor`, `CtaEfectivo`,
+`FechaRegistro`, `SistOrigen`, `IdMoneda`, cuatro columnas que en ECA valen 0 y el agrupador del SAT
+(`0` si no tiene). Los grupos internos se recorren del último al primero y las hijas en el orden de
+`Asociaciones.Id`. Verificado byte por byte contra la exportación de CONTPAQi.
+
 ## 3. Saldos y balanza de comprobación
 
 ### `Ejercicios` y `SaldosCuentas`

@@ -14,6 +14,7 @@ from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
 from reportes.predefinidos.auxiliar_cuentas import nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import nombre_de_archivo_de_balanza
+from reportes.predefinidos.catalogo_cuentas import nombre_de_archivo_del_catalogo
 from reportes.predefinidos.paquete_de_cierre import nombre_de_archivo_del_paquete, ruta_sugerida_del_paquete
 from ui.constantes import FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO, PATRONES_DE_NOMBRE_SUGERIDO
 
@@ -47,6 +48,7 @@ class NombresDeArchivo:
             "balanza_comprobacion": self._nombre_sugerido_balanza,
             "auxiliar_cuentas": self._nombre_sugerido_auxiliar,
             "paquete_de_cierre": self._nombre_sugerido_cierre,
+            "catalogo_cuentas": nombre_de_archivo_del_catalogo,
         }
 
     def _nombre_sugerido_balanza(self):

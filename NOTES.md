@@ -93,6 +93,9 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   octubre coincidió al centavo con la exportada de ContpaqI y las percepciones de la lista de raya con la
   base del ISN.
 
+- **Catálogo de cuentas** en Excel y como `cuentas.txt`: el de ECA salió idéntico byte por byte al
+  exportado desde ContpaqI, y el importador de XML lee lo mismo de los dos.
+
 ## Tropiezos que conviene recordar
 
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
@@ -111,6 +114,8 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   pareja de Nóminas se compara sin el régimen.
 - La carpeta del mes del cierre quedaba como carpeta de guardado de todos los reportes; solo se vio al
   generar desde la ventana y volver a la balanza.
+- El `cuentas.txt` no va en orden numérico ni como la balanza: los grupos salen del último al primero
+  (primero las cuentas de orden) y las hijas en el orden en que se dieron de alta.
 - El README se guardaba en UTF-16 hasta el 3 de diciembre de 2026; un editor que aún lo creyera
   así lo mostraba con caracteres asiáticos. Ahora es UTF-8 con marca (BOM).
 - Al dividir la ventana, un `import tkinter` sin el alias `tk` rompió los módulos nuevos; se
