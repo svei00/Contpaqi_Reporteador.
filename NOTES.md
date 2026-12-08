@@ -102,6 +102,11 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 
 ## Tropiezos que conviene recordar
 
+- **El IMSS se contaba dos veces** (corregido el 7 de diciembre de 2026). «I.M.S.S.» e «I.M.S.S. empresa»
+  ya son la suma de otros conceptos que Nóminas marca «en especie» (`nom10004.especie`). La lista de
+  raya, la dispersión, el comparativo y el acumulado daban un neto menor a quien tiene cuota obrera, y
+  las obligaciones patronales salían infladas. Se vio comparando contra los recibos timbrados: toda cifra
+  de nómina nueva se compara contra los CFDI, no solo contra las pruebas.
 - `SaldosCuentas.Ejercicio` guarda el `Id` del ejercicio, no el año; las pólizas sí guardan
   el año.
 - Un movimiento puede tener varios UUID: unir directo con `AsocCFDIs` duplica importes.

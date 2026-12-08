@@ -109,6 +109,9 @@ CANDIDATOS_COLUMNAS = {
         # P percepción, D deducción, O obligación patronal
         "tipo": ["tipoconcepto"],
         "descripcion": ["descripcion"],
+        # "En especie" de Nóminas: el concepto se muestra o desglosa, pero NO suma
+        "en_especie": ["especie"],
+        "formula": ["formulaimportetotal"],
     },
     "movimientos_historicos": _COLUMNAS_MOVIMIENTOS,
     "movimientos_actuales": _COLUMNAS_MOVIMIENTOS,

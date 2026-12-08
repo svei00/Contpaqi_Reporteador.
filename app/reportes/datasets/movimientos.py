@@ -12,12 +12,17 @@ from mapeo_esquema.mapeo_columnas import EsquemaIncompletoError, EsquemaNominas
 
 COLUMNAS_MOVIMIENTOS = ["IdPeriodo", "IdEmpleado", "IdConcepto", "NumeroConcepto",
                         "TipoConcepto", "DescripcionConcepto", "Valor", "Importe"]
+# La consulta trae además estas dos del catálogo de conceptos; quien arma datos a mano puede omitirlas.
+#   EnEspecie: el concepto no suma (desglose o informativo).  Formula: de ella se deduce qué total desglosa.
+COLUMNAS_DE_DESGLOSE = ["EnEspecie", "Formula"]
 
 
 def construir_consulta_movimientos(esquema: EsquemaNominas, tabla_logica: str,
                                    cantidad_periodos: int) -> str:
     """SQL de una de las dos tablas de movimientos (los ids de periodo van como `?`)."""
     valor = esquema.sql_columna_opcional(tabla_logica, "valor", "M") or "NULL"
+    en_especie = esquema.sql_columna_opcional("conceptos", "en_especie", "C") or "0"
+    formula = esquema.sql_columna_opcional("conceptos", "formula", "C") or "NULL"
     return f"""
     SELECT
         {esquema.sql_columna(tabla_logica, 'id_periodo', 'M')}  AS IdPeriodo,
@@ -27,7 +32,9 @@ def construir_consulta_movimientos(esquema: EsquemaNominas, tabla_logica: str,
         {esquema.sql_columna('conceptos', 'tipo', 'C')}         AS TipoConcepto,
         {esquema.sql_columna('conceptos', 'descripcion', 'C')}  AS DescripcionConcepto,
         {valor}                                                 AS Valor,
-        {esquema.sql_columna(tabla_logica, 'importe', 'M')}     AS Importe
+        {esquema.sql_columna(tabla_logica, 'importe', 'M')}     AS Importe,
+        {en_especie}                                            AS EnEspecie,
+        {formula}                                               AS Formula
     FROM {esquema.sql_tabla(tabla_logica)} M
     INNER JOIN {esquema.sql_tabla('conceptos')} C
         ON {esquema.sql_columna(tabla_logica, 'id_concepto', 'M')} = {esquema.sql_columna('conceptos', 'id', 'C')}
@@ -64,6 +71,10 @@ def normalizar_movimientos(movimientos: pd.DataFrame) -> pd.DataFrame:
     movimientos["Importe"] = pd.to_numeric(movimientos["Importe"], errors="coerce")
     movimientos["Valor"] = pd.to_numeric(movimientos["Valor"], errors="coerce")
     movimientos["TipoConcepto"] = movimientos["TipoConcepto"].astype(str).str.strip().str.upper()
+    if "EnEspecie" in movimientos.columns:
+        movimientos["EnEspecie"] = pd.to_numeric(movimientos["EnEspecie"], errors="coerce").fillna(0).astype(bool)
+    if "Formula" in movimientos.columns:
+        movimientos["Formula"] = movimientos["Formula"].fillna("").astype(str)
     return movimientos.dropna(subset=["Importe"]).reset_index(drop=True)
 
 

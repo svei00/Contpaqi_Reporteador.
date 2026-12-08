@@ -134,19 +134,22 @@ def clasificar_conceptos(df_movimientos: pd.DataFrame) -> ConceptosClasificados:
 
     Un concepto cuyo importe es 0 para todos en el periodo no genera columna.
     Cada lista queda ordenada por número de concepto (ahí cae 'Séptimo día').
+    Lo marcado "en especie" en Nóminas no suma: en deducciones se muestra como informativo y en
+    obligaciones se omite (es el desglose de "I.M.S.S. empresa", que ya sale con su total).
     """
     clasificados = ConceptosClasificados()
     con_importe = df_movimientos[df_movimientos["Importe"] != 0]
     unicos = con_importe.drop_duplicates(subset=["IdConcepto"]).sort_values("NumeroConcepto")
     for fila in unicos.itertuples(index=False):
         concepto = ConceptoDeRaya(int(fila.IdConcepto), int(fila.NumeroConcepto), str(fila.DescripcionConcepto))
+        en_especie = bool(getattr(fila, "EnEspecie", False))
         if fila.TipoConcepto == "P":
             clasificados.percepciones.append(concepto)
         elif fila.TipoConcepto == "D":
-            destino = (clasificados.informativos if es_concepto_informativo(concepto.descripcion)
+            destino = (clasificados.informativos if en_especie or es_concepto_informativo(concepto.descripcion)
                        else clasificados.deducciones)
             destino.append(concepto)
-        elif fila.TipoConcepto == "O":
+        elif fila.TipoConcepto == "O" and not en_especie:
             clasificados.obligaciones.append(concepto)
     return clasificados
 

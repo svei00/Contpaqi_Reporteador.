@@ -11,6 +11,8 @@ calculen el neto igual que la lista que el usuario ya conoce:
     acreditado") NO restan: son el desglose de cómo se llegó al ISR realmente retenido
     y, si se sumaran, el ISR se descontaría dos veces. La lista de patrones vive en
     `lista_de_raya.PATRONES_CONCEPTOS_INFORMATIVOS` (única fuente de verdad); aquí solo se importa.
+  * Tampoco suman las deducciones y obligaciones marcadas "en especie" en Nóminas: son el desglose
+    de un total que ya está ("Ret. Cesantía" dentro de "I.M.S.S.") y sumarlas lo contaría dos veces.
 """
 
 import re
@@ -39,14 +41,14 @@ def es_concepto_informativo(descripcion: str) -> bool:
     return any(re.search(patron, texto) for patron in PATRONES_CONCEPTOS_INFORMATIVOS)
 
 
-def clasificar_concepto(tipo_concepto: str, descripcion: str) -> str | None:
+def clasificar_concepto(tipo_concepto: str, descripcion: str, en_especie: bool = False) -> str | None:
     """'percepcion' | 'deduccion' | 'informativo' | 'obligacion'; None si el tipo no se reconoce."""
     if tipo_concepto == "P":
         return CLASE_PERCEPCION
     if tipo_concepto == "D":
-        return CLASE_INFORMATIVO if es_concepto_informativo(descripcion) else CLASE_DEDUCCION
+        return CLASE_INFORMATIVO if en_especie or es_concepto_informativo(descripcion) else CLASE_DEDUCCION
     if tipo_concepto == "O":
-        return CLASE_OBLIGACION
+        return CLASE_INFORMATIVO if en_especie else CLASE_OBLIGACION
     return None
 
 
@@ -60,10 +62,13 @@ def agregar_clase_de_concepto(df_movimientos: pd.DataFrame) -> pd.DataFrame:
     if movimientos.empty:
         movimientos["ClaseConcepto"] = pd.Series(dtype=object)
         return movimientos
-    conceptos = movimientos.drop_duplicates(subset=["IdConcepto"])
-    clase_por_concepto = {fila.IdConcepto: clasificar_concepto(fila.TipoConcepto, fila.DescripcionConcepto)
-                          for fila in conceptos.itertuples(index=False)}
-    movimientos["ClaseConcepto"] = movimientos["IdConcepto"].map(clase_por_concepto)
+    if "EnEspecie" not in movimientos.columns:
+        movimientos["EnEspecie"] = False
+    conceptos = movimientos.drop_duplicates(subset=["IdConcepto", "EnEspecie"])
+    clase_de = {(f.IdConcepto, f.EnEspecie): clasificar_concepto(f.TipoConcepto, f.DescripcionConcepto, f.EnEspecie)
+                for f in conceptos.itertuples(index=False)}
+    movimientos["ClaseConcepto"] = [clase_de[llave] for llave in
+                                    zip(movimientos["IdConcepto"], movimientos["EnEspecie"])]
     return movimientos
 
 

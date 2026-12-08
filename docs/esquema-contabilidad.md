@@ -175,6 +175,15 @@ WHERE d.Estado = 3 AND c.tipoconcepto = 'P'
 GROUP BY e.estado
 ```
 
+### Conceptos que no suman (`nom10004.especie`)
+
+`especie` = 1 es la casilla «en especie» del concepto: se muestra o se calcula, pero no entra al neto
+ni al total de obligaciones. Ahí están el desglose de la cuota obrera (invalidez y vida, cesantía,
+enfermedades), que ya está sumado en «I.M.S.S.», y el patronal, ya sumado en «I.M.S.S. empresa». Qué
+total desglosa cada uno se deduce de las variables `Cuota…` de `formulaimportetotal`. Verificado contra
+los recibos timbrados de noviembre de 2026: restando solo lo que no es «en especie», el neto coincide
+en todos. No se ha visto ninguna **percepción** en especie con importe; se siguen sumando como antes.
+
 ## 6. Dudas abiertas (no adivinar)
 
 1. **Saldos iniciales distintos de cero:** la empresa empezó en 2026 y todos los `SaldoIni`

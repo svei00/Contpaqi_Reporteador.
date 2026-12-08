@@ -21,7 +21,7 @@ especificación de la iteración actual en
 | **Comparativo de periodos** | Periodo A contra B por trabajador y por concepto: diferencia y % de variación, resalta lo que supera el umbral (20 % editable), altas/bajas entre periodos y conceptos nuevos. |
 | **Acumulado de conceptos** | Totales por concepto (con subtotal por departamento) o por trabajador, de un rango, el mes completo o el ejercicio a la fecha. |
 | **Altas y bajas de personal** | Altas, reingresos y bajas en un rango de fechas (por omisión el mes anterior), con salario, SDI y antigüedad. |
-| **Obligaciones patronales** | Cuotas patronales y obreras por rubro (IMSS, RCV/Infonavit, ISN) de un periodo, rango o mes, para cruzar con el SUA y provisionar. |
+| **Obligaciones patronales** | Cuotas patronales y obreras por rubro (IMSS, RCV/Infonavit, ISN) de un periodo, rango o mes, para cruzar con el SUA y provisionar. La cesantía y vejez va con el RCV (bimestral), no con el IMSS del mes. |
 | **Provisión de aguinaldo y vacaciones** | Estimación al corte (aguinaldo proporcional, vacaciones LFT 2023, prima vacacional) con parámetros editables en celdas amarillas. No sustituye el cálculo de ContpaqI. |
 
 ### Contabilidad

@@ -34,7 +34,7 @@ from reportes.datasets.contexto_de_generacion import (
 from reportes.datasets.empleados import consultar_empleados
 from reportes.datasets.movimientos import consultar_movimientos
 from reportes.datasets.rubros_obligaciones import (
-    ORIGEN_PATRON, ORIGEN_TRABAJADOR, extraer_obligaciones, orden_de_rubro_y_origen)
+    ORIGEN_PATRON, ORIGEN_TRABAJADOR, extraer_obligaciones, orden_de_rubro_y_origen, usar_el_desglose)
 from reportes.registro import ResultadoReporte
 
 HOJA_RESUMEN = "Resumen por rubro"
@@ -232,7 +232,8 @@ def construir_libro_obligaciones_patronales(df_movimientos: pd.DataFrame, df_emp
     """
     if df_movimientos.empty:
         raise ValueError("La cobertura elegida no tiene movimientos. Verifica los periodos y los departamentos.")
-    obligaciones, descartados = unir_con_empleados(extraer_obligaciones(df_movimientos), df_empleados)
+    movimientos, avisos_del_desglose = usar_el_desglose(df_movimientos)
+    obligaciones, descartados = unir_con_empleados(extraer_obligaciones(movimientos), df_empleados)
     resumen = resumir_por_concepto(obligaciones)
     if resumen.empty:
         raise ValueError("No se encontraron obligaciones patronales (conceptos tipo O), cuotas IMSS ni "
@@ -248,7 +249,7 @@ def construir_libro_obligaciones_patronales(df_movimientos: pd.DataFrame, df_emp
     acomodar_encabezados_del_libro(libro)  # con los anchos ya definitivos, el texto no queda bajo el logo
     libro.save(ruta_salida)
 
-    advertencias = []
+    advertencias = list(avisos_del_desglose)
     if descartados:
         advertencias.append(f"{descartados} empleado(s) con movimientos no se encontraron en el catálogo de "
                             f"empleados (o quedaron fuera del filtro de departamentos) y no se incluyeron.")

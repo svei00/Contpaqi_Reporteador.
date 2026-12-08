@@ -108,6 +108,9 @@ reportes de Contabilidad. Los recibos personalizados (Fase 3 y 5) siguen sin hac
 
 ### Datos de la empresa por confirmar
 
+- Lo generado **antes del 2026-12-07** (lista de raya, dispersión, comparativo, acumulado, obligaciones y
+  paquete de cierre) trae el IMSS contado dos veces: volver a generarlo y confirmar que ningún pago se
+  hizo con el neto de esos reportes (el correcto es el del recibo timbrado).
 - En Nóminas de ECA hay trabajadores con entidad federativa (`ClaveEntFed`) distinta de `JAL`.
   En algunos casos coincide con el estado de nacimiento de la CURP: puede ser error de captura.
   Si de verdad laboran fuera de Jalisco, el ISN se paga en ese otro estado.
@@ -133,7 +136,7 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
   pruebas automáticas. «Sin UUID» no siempre es un error.
 - Catálogo: en ECA no hay cuentas dadas de baja ni con dígito agrupador, segmento o consumo, así que
   esas columnas del `cuentas.txt` no se han comparado (el reporte avisa si una empresa las usa).
-- Paquete de cierre: no separa IMSS de CEAV ni arma la hoja «Para pegar» del papel de trabajo; al volver
+- Paquete de cierre: no arma la hoja «Para pegar» del papel de trabajo; al volver
   a correrlo reemplaza ISN, lista de raya y obligaciones. Solo se ha probado con un tipo de periodo (semanal).
 - El ISN por fecha de pago da por hecho que la empresa tributa en Jalisco (`ENTIDAD_DEL_ISN`); en una
   empresa de otro estado marcaría a todos. No separa la base por estado.
