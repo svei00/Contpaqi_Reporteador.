@@ -89,6 +89,7 @@ PATRONES_DE_NOMBRE_SUGERIDO = [
     r"^ISN \S+ \d{4}\.xlsx$",
     r"^Paquete de cierre \d{2}-\d{4}\.xlsx$",
     r"^Polizas \d{2}-\d{4}\.xlsx$",
+    r"^Para el papel \d{2}-\d{4}\.xlsx$",
     r"^Catalogo de cuentas al \d{2}-\d{2}-\d{4}\.xlsx$",
     r"^Validacion de datos al \d{2}-\d{2}-\d{4}\.xlsx$",
     # Reportes de la iteración 2. Sin cobertura/fechas todavía elegidas, el nombre es solo el prefijo.

@@ -24,7 +24,7 @@ def test_cada_pestana_lista_solo_las_bases_de_su_sistema():
 def test_cada_pestana_tiene_sus_reportes():
     assert [r.id for r in reportes_de_area(AREA_CONTABILIDAD)] == ["balanza_comprobacion", "auxiliar_cuentas",
                                                                   "polizas_del_periodo",
-                                                                  "catalogo_cuentas", "paquete_de_cierre"]
+                                                                  "catalogo_cuentas", "para_el_papel", "paquete_de_cierre"]
     assert len(reportes_de_area(AREA_NOMINA)) == len(CATALOGO_REPORTES) - len(reportes_de_area(AREA_CONTABILIDAD))
 
 

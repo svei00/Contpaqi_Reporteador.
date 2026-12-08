@@ -97,7 +97,7 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 | 1 | ~~ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL`~~ | **Hecho el 2026-12-07** |
 | 2 | ~~Paquete de cierre (botón y comando)~~ | **Hecho el 2026-12-07** |
 | 3 | Probar balanza y auxiliar con saldos iniciales (enero 2027) | Ese camino nunca se ha probado con datos |
-| 4 | ~~Catálogo (`cuentas.txt`) y pólizas del periodo~~ (hechos el 2026-12-07); falta alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
+| 4 | ~~Catálogo (`cuentas.txt`) y pólizas del periodo~~ (hechos el 2026-12-07); ~~alimentar el papel de trabajo~~ (hecho el 2026-12-07) | Quitan trabajo manual al importador y al papel de trabajo |
 | 5 | Lectura de estados de cuenta en PDF | Vive en `importar_xml_a_contabilidad` (su Parte 2), que su arquitectura pone después de su Etapa 5 |
 | 6 | Layout BBVA, recibos personalizados, PySide6 y purga del historial | Sin fecha; el layout espera el manual de Net Cash |
 
@@ -130,14 +130,14 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 - Contabilidad: el auxiliar no se ha comparado contra el que imprime CONTPAQi (sí contra sus saldos
   por periodo); falta probar la conciliación con un mes ya capturado completo.
-- Contabilidad: falta alimentar el papel de trabajo (hoja «Para pegar», precarga de la conciliación,
-  provisiones por periodo).
+- Para el papel de trabajo: se comparó la balanza de octubre contra la hoja pegada a mano; falta usarlo en un
+  cierre real. El ISN y las provisiones de `ISR_Nomina` los calcula el propio papel: no se entregan.
 - Pólizas del periodo: ECA no tiene pólizas descuadradas ni folios repetidos; esas marcas solo tienen
   pruebas automáticas. «Sin UUID» no siempre es un error.
 - Catálogo: en ECA no hay cuentas dadas de baja ni con dígito agrupador, segmento o consumo, así que
   esas columnas del `cuentas.txt` no se han comparado (el reporte avisa si una empresa las usa).
-- Paquete de cierre: no arma la hoja «Para pegar» del papel de trabajo; al volver
-  a correrlo reemplaza ISN, lista de raya y obligaciones. Solo se ha probado con un tipo de periodo (semanal).
+- Paquete de cierre: al volver a correrlo reemplaza ISN, lista de raya, obligaciones y el Excel para el
+  papel. Solo se ha probado con un tipo de periodo (semanal).
 - El ISN por fecha de pago da por hecho que la empresa tributa en Jalisco (`ENTIDAD_DEL_ISN`); en una
   empresa de otro estado marcaría a todos. No separa la base por estado.
 - Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros

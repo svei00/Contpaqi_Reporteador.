@@ -16,6 +16,7 @@ from ui.catalogos_de_periodos import CatalogosDePeriodos
 from ui.constantes import PASO_SERVIDOR, STEPS
 from ui.controles import Controles
 from ui.filtro_auxiliar import FiltroAuxiliar
+from ui.filtro_papel import FiltroPapel
 from ui.filtro_polizas import FiltroPolizas
 from ui.filtro_balanza import FiltroBalanza
 from ui.filtro_cierre import FiltroCierre
@@ -69,6 +70,7 @@ class App(PestanasDeArea,
           FiltroBalanza,
           FiltroAuxiliar,
           FiltroPolizas,
+          FiltroPapel,
           FiltroCierre,
           CatalogosDePeriodos,
           PasoExportar):

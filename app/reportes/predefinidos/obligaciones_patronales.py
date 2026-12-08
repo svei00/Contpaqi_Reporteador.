@@ -117,7 +117,8 @@ def _escribir_hoja_resumen(hoja, opciones: dict, cobertura: CoberturaResuelta, r
                            ubicacion_conceptos):
     """Total a pagar por rubro: SUMIFS sobre la hoja 'Por concepto' (si allá se corrige algo, aquí se actualiza)."""
     escribir_encabezado_del_reporte(hoja, opciones, "Obligaciones patronales — total a pagar por rubro",
-                                    [cobertura.descripcion])
+                                    [cobertura.descripcion,
+                                     "IMSS se paga cada mes; RCV (con cesantía y vejez) e Infonavit, cada dos meses"])
     primera, ultima = ubicacion_conceptos.primera_fila_datos, ubicacion_conceptos.ultima_fila_cuerpo
     rubros_en_hoja = f"'{HOJA_POR_CONCEPTO}'!$A${primera}:$A${ultima}"
     origenes_en_hoja = f"'{HOJA_POR_CONCEPTO}'!$B${primera}:$B${ultima}"

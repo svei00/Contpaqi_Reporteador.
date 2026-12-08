@@ -89,5 +89,6 @@ class FiltroBalanza:
         if valores and self.balanza_ejercicio_combo.get() not in valores:
             self.balanza_ejercicio_combo.set(valores[0])
         self._ofrecer_ejercicios_en_polizas(valores)
+        self._ofrecer_ejercicios_en_papel(valores)
         self._update_default_filename()
         self._set_step(PASO_REPORTE)

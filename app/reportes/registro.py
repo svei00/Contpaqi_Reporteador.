@@ -186,6 +186,16 @@ CATALOGO_REPORTES = [
         etiqueta_de_cantidad="Cuentas",
     ),
     ReporteDisponible(
+        id="para_el_papel",
+        nombre_visible="Para el papel de trabajo",
+        descripcion="La balanza del mes y los movimientos de cada banco, listos para copiar y pegar en el "
+                    "papel de trabajo.",
+        ruta_generador="reportes.predefinidos.para_el_papel:generar_para_el_papel",
+        filtros_usados=("papel",),
+        area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Cuentas",
+    ),
+    ReporteDisponible(
         id="paquete_de_cierre",
         nombre_visible="Paquete de cierre",
         descripcion="De una vez: balanza del mes anterior, auxiliar de 205-01, ISN, lista de raya y obligaciones "

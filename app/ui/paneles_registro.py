@@ -76,6 +76,7 @@ PANELES_DE_FILTROS = [
     PanelDeFiltros("balanza", "_construir_panel_balanza", "_opciones_de_balanza"),
     PanelDeFiltros("auxiliar", "_construir_panel_auxiliar", "_opciones_de_auxiliar"),
     PanelDeFiltros("polizas", "_construir_panel_polizas", "_opciones_de_polizas"),
+    PanelDeFiltros("papel", "_construir_panel_papel", "_opciones_del_papel"),
     # Su memoria se repone al elegir la empresa contable (_cargar_datos_de_cierre).
     PanelDeFiltros("cierre", "_construir_panel_cierre", "_opciones_de_cierre", "_memoria_de_cierre"),
 ]

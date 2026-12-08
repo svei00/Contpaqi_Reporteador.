@@ -100,6 +100,10 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
   que la balanza. El folio se numera por tipo de póliza y vuelve a empezar cada mes, así que «repetido»
   se mide dentro del mes.
 
+- **Para el papel de trabajo** (7 de diciembre de 2026): el papel se genera con su propio `build.py`, así
+  que no se escribe en él; se entrega un Excel para pegar. La balanza de octubre salió igual a la que
+  estaba pegada a mano (79 cuentas). Los bancos solo traen pólizas afectadas.
+
 ## Tropiezos que conviene recordar
 
 - **El IMSS se contaba dos veces** (corregido el 7 de diciembre de 2026). «I.M.S.S.» e «I.M.S.S. empresa»

@@ -5,6 +5,7 @@ Lee de DOS bases (Contabilidad y Nóminas) y deja en la carpeta del mes ("11. No
   - el auxiliar de la cuenta 205-01 de enero al fin del mes;
   - el ISN del mes (por fecha de pago del CFDI);
   - la lista de raya y las obligaciones patronales del mes, una por tipo de periodo;
+  - lo que se pega en el papel de trabajo (balanza y bancos del mes que se cierra);
 más un Excel índice con lo que se generó, las cifras y lo que hay que revisar.
 
 Si una pieza falla, las demás se generan igual y el índice dice por qué.
@@ -37,6 +38,7 @@ from reportes.predefinidos.balanza_comprobacion import (generar_balanza_comproba
 from reportes.predefinidos.isn_mensual import generar_isn_mensual
 from reportes.predefinidos.lista_de_raya import generar_lista_de_raya
 from reportes.predefinidos.obligaciones_patronales import generar_obligaciones_patronales
+from reportes.predefinidos.para_el_papel import generar_para_el_papel, nombre_de_archivo_para_el_papel
 from reportes.registro import ResultadoReporte
 
 CUENTA_DE_CIERRE = "205-01-000"
@@ -112,6 +114,11 @@ def pieza_de_auxiliar(base_contabilidad: str, ejercicio: int, mes: int, cuenta: 
                  base_contabilidad, generar_auxiliar_cuentas,
                  {"fecha_desde": desde, "fecha_hasta": hasta, "cuenta_desde": codigo, "cuenta_hasta": codigo,
                   "con_conciliacion": False})
+
+
+def pieza_para_el_papel(base_contabilidad: str, ejercicio: int, mes: int) -> Pieza:
+    return Pieza("Para el papel de trabajo", nombre_de_archivo_para_el_papel(ejercicio, mes), base_contabilidad,
+                 generar_para_el_papel, {"ejercicio": ejercicio, "periodo": mes})
 
 
 def pieza_de_isn(base_nomina: str, ejercicio: int, mes: int, tasa_isn: float | None) -> Pieza:
@@ -261,7 +268,8 @@ def generar_paquete_de_cierre(datos_conexion: DatosConexion, base_de_datos: str,
 
     piezas = [pieza_de_balanza(carpeta, base_de_datos, ejercicio, mes),
               pieza_de_auxiliar(base_de_datos, ejercicio, mes, opciones.get("cuenta_de_cierre") or CUENTA_DE_CIERRE),
-              pieza_de_isn(base_nomina, ejercicio, mes, tasa)]
+              pieza_de_isn(base_nomina, ejercicio, mes, tasa),
+              pieza_para_el_papel(base_de_datos, ejercicio, mes)]
     sin_piezas = []
     try:
         tipos = consultar_tipos_con_nomina(datos_conexion, base_nomina, ejercicio, mes, criterio)
