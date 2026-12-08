@@ -188,6 +188,7 @@ class PasoEmpresa:
             self._set_step(PASO_EMPRESA)
             self._cargar_ejercicios_contables()
             self._cargar_cuentas_contables()
+            self._cargar_datos_de_cierre()
             return
         self._load_departments()
         self._cargar_catalogos_de_periodos()

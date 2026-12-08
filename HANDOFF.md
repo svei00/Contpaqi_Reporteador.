@@ -45,8 +45,8 @@
 > Decisión 2:** Svei confirmó que sí se harán reportes de Contabilidad (balanza primero), con la
 > condición de cuadrar al centavo contra CONTPAQi. Solo lectura sobre la base. El esquema
 > contable ya está descubierto y verificado (`docs/esquema-contabilidad.md`). **Pendiente:**
-> la balanza y el auxiliar con conciliación ya están (ventana y `app/consola.py`); siguen
-> catálogo, pólizas y paquete de cierre (el ISN por fecha de pago ya está).
+> la balanza, el auxiliar con conciliación y el paquete de cierre ya están (ventana y
+> `app/consola.py`); siguen catálogo y pólizas (el ISN por fecha de pago ya está).
 >
 > **Revisión 6 (2026-12-06):** neto a pagar en verde `1E8E5A` con bandeado propio y
 > agrupadores de columnas de Excel (botón 1 = solo Código/Nombre/Neto); lanzador sin
@@ -95,7 +95,7 @@ Anotados el 2026-12-07. La historia de cómo se llegó aquí está en `NOTES.md`
 | Orden | Qué | Por qué ahí |
 |---|---|---|
 | 1 | ~~ISN por fecha de pago del CFDI, con aviso de quien no sea `JAL`~~ | **Hecho el 2026-12-07** |
-| 2 | Paquete de cierre (botón y comando) | Para cerrar diciembre en la primera semana de enero |
+| 2 | ~~Paquete de cierre (botón y comando)~~ | **Hecho el 2026-12-07** |
 | 3 | Probar balanza y auxiliar con saldos iniciales (enero 2027) | Ese camino nunca se ha probado con datos |
 | 4 | Catálogo (`cuentas.txt`), pólizas del periodo y alimentar el papel de trabajo | Quitan trabajo manual al importador y al papel de trabajo |
 | 5 | Lectura de estados de cuenta en PDF | Vive en `importar_xml_a_contabilidad` (su Parte 2), que su arquitectura pone después de su Etapa 5 |
@@ -127,7 +127,9 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
 
 - Contabilidad: el auxiliar no se ha comparado contra el que imprime CONTPAQi (sí contra sus saldos
   por periodo); falta probar la conciliación con un mes ya capturado completo.
-- Contabilidad: faltan catálogo (`cuentas.txt`), pólizas del periodo y el paquete de cierre.
+- Contabilidad: faltan catálogo (`cuentas.txt`) y pólizas del periodo.
+- Paquete de cierre: no separa IMSS de CEAV ni arma la hoja «Para pegar» del papel de trabajo; al volver
+  a correrlo reemplaza ISN, lista de raya y obligaciones. Solo se ha probado con un tipo de periodo (semanal).
 - El ISN por fecha de pago da por hecho que la empresa tributa en Jalisco (`ENTIDAD_DEL_ISN`); en una
   empresa de otro estado marcaría a todos. No separa la base por estado.
 - Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros

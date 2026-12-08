@@ -178,10 +178,13 @@ class PasoExportar:
 
     def _recordar_resultado_de_exportacion(self, file_path, server, db, sel_ids, reporte_id, memoria_extra):
         """Tras exportar con éxito, recuerda carpeta, departamentos y datos propios del reporte de ESA empresa, y el reporte usado."""
+        # La carpeta del mes del cierre no se vuelve la de los demás reportes (el paquete recuerda la suya).
+        carpeta = {} if reporte_id == "paquete_de_cierre" else {
+            "ultima_carpeta_guardado": os.path.dirname(os.path.abspath(file_path))}
         try:
             perfiles.guardar_memoria_empresa(
                 server, db,
-                ultima_carpeta_guardado=os.path.dirname(os.path.abspath(file_path)),
+                **carpeta,
                 ultimos_departamentos=[self._id_para_json(i) for i in (sel_ids or [])],
                 **memoria_extra,
             )

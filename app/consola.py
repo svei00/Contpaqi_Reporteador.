@@ -3,15 +3,18 @@
     python app\\consola.py balanza --ejercicio 2026 --periodo 10 --salida "D:\\carpeta"
     python app\\consola.py auxiliar --del 01/10/2026 --al 31/10/2026 --salida "D:\\carpeta"
     (sin --cuenta-inicial ni --cuenta-final salen todos los bancos)
+    python app\\consola.py cierre --periodo 11
+    (usa la carpeta del cliente y la empresa de Nóminas recordadas; ver --salida y --nomina)
 
 Usa el servidor y el usuario del último acceso en la ventana, y la contraseña guardada en el
 Administrador de credenciales de Windows. Se puede correr desde cualquier carpeta.
 
 Códigos de salida: 0 bien · 1 error · 2 argumentos mal escritos · 3 se generó pero NO coincide
-con el Excel de --comparar o no cuadra con los saldos de CONTPAQi.
+con el Excel de --comparar o no cuadra con los saldos de CONTPAQi (en el cierre: algo hay que revisar).
 """
 
 import argparse
+import datetime
 import os
 import sys
 
@@ -20,6 +23,8 @@ from config import credenciales, logos, perfiles
 from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.auxiliar_cuentas import generar_auxiliar_cuentas, nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import generar_balanza_comprobacion, nombre_de_archivo_de_balanza
+from reportes.predefinidos.paquete_de_cierre import (generar_paquete_de_cierre, nombre_de_archivo_del_paquete,
+                                                     nombre_de_carpeta_del_mes)
 
 SALIDA_BIEN, SALIDA_ERROR, SALIDA_CON_AVISOS = 0, 1, 3
 
@@ -42,6 +47,14 @@ def leer_argumentos(argumentos=None) -> argparse.Namespace:
         reporte.add_argument("--empresa", help="Base de datos; por omisión la última usada en Contabilidad")
         reporte.add_argument("--reemplazar", action="store_true",
                              help="Reemplaza un archivo que no se debe pisar sin permiso")
+    cierre = reportes.add_parser("cierre", help="Paquete de cierre del mes (Contabilidad y Nóminas)")
+    cierre.add_argument("--periodo", type=int, required=True, choices=range(1, 13), metavar="1-12")
+    cierre.add_argument("--ejercicio", type=int, help="Por omisión, el año del último mes con ese número")
+    cierre.add_argument("--salida", help="Carpeta del cliente; dentro se usa la del mes")
+    cierre.add_argument("--empresa", help="Base de Contabilidad; por omisión la última usada")
+    cierre.add_argument("--nomina", help="Base de Nóminas; por omisión la recordada para esa empresa")
+    cierre.add_argument("--cuenta", help="Cuenta del auxiliar; por omisión 205-01-000")
+    cierre.set_defaults(reemplazar=False)
     return lector.parse_args(argumentos)
 
 
@@ -76,7 +89,34 @@ def preparar_auxiliar(opciones_de_consola):
              "con_conciliacion": not opciones_de_consola.sin_conciliacion})
 
 
-PREPARADORES = {"balanza": preparar_balanza, "auxiliar": preparar_auxiliar}
+def ejercicio_del_ultimo_mes(mes: int, hoy: datetime.date | None = None) -> int:
+    """El año del mes más reciente con ese número: en enero, diciembre es del año pasado."""
+    hoy = hoy or datetime.date.today()
+    return hoy.year if mes <= hoy.month else hoy.year - 1
+
+
+def completar_cierre_con_la_memoria(opciones_de_consola, memoria: dict):
+    """Lo que no se escribió en el comando sale de lo que recordó la ventana."""
+    opciones_de_consola.ejercicio = opciones_de_consola.ejercicio or ejercicio_del_ultimo_mes(opciones_de_consola.periodo)
+    opciones_de_consola.salida = opciones_de_consola.salida or memoria.get("carpeta_de_cierre")
+    opciones_de_consola.nomina = opciones_de_consola.nomina or memoria.get("base_de_nomina")
+    opciones_de_consola.cuenta = opciones_de_consola.cuenta or memoria.get("cuenta_de_cierre")
+    if not opciones_de_consola.salida:
+        raise ValueError("Indica la carpeta del cliente con --salida.")
+    if not opciones_de_consola.nomina:
+        raise ValueError("Indica la empresa de Nóminas con --nomina.")
+
+
+def preparar_cierre(opciones_de_consola):
+    """(generador, ruta relativa del índice, opciones propias) del paquete de cierre."""
+    ejercicio, mes = opciones_de_consola.ejercicio, opciones_de_consola.periodo
+    return (generar_paquete_de_cierre,
+            os.path.join(nombre_de_carpeta_del_mes(mes), nombre_de_archivo_del_paquete(ejercicio, mes)),
+            {"ejercicio": ejercicio, "mes": mes, "base_de_nomina": opciones_de_consola.nomina,
+             "cuenta_de_cierre": opciones_de_consola.cuenta})
+
+
+PREPARADORES = {"balanza": preparar_balanza, "auxiliar": preparar_auxiliar, "cierre": preparar_cierre}
 
 
 def correr_reporte(opciones_de_consola) -> int:
@@ -84,6 +124,9 @@ def correr_reporte(opciones_de_consola) -> int:
     base_de_datos = opciones_de_consola.empresa or base_recordada
     if not base_de_datos:
         raise ValueError("Indica la empresa con --empresa (o elígela una vez en la pestaña Contabilidad).")
+    if opciones_de_consola.reporte == "cierre":
+        completar_cierre_con_la_memoria(opciones_de_consola,
+                                        perfiles.obtener_memoria_empresa(datos.servidor, base_de_datos))
     if not os.path.isdir(opciones_de_consola.salida):
         raise ValueError(f"No existe la carpeta de salida: {opciones_de_consola.salida}")
     generador, nombre, propias = PREPARADORES[opciones_de_consola.reporte](opciones_de_consola)
@@ -96,6 +139,8 @@ def correr_reporte(opciones_de_consola) -> int:
         print(linea)
     for advertencia in resultado.advertencias + resultado.pendientes:
         print(f"AVISO: {advertencia}", file=sys.stderr)
+    for archivo in resultado.archivos_adicionales:
+        print(f"Archivo: {archivo}")
     return SALIDA_CON_AVISOS if resultado.advertencias else SALIDA_BIEN
 
 

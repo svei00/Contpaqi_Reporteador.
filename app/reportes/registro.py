@@ -166,6 +166,16 @@ CATALOGO_REPORTES = [
         area=AREA_CONTABILIDAD,
         etiqueta_de_cantidad="Movimientos",
     ),
+    ReporteDisponible(
+        id="paquete_de_cierre",
+        nombre_visible="Paquete de cierre",
+        descripcion="De una vez: balanza del mes anterior, auxiliar de 205-01, ISN, lista de raya y obligaciones "
+                    "patronales del mes, con un índice de lo que hay que revisar.",
+        ruta_generador="reportes.predefinidos.paquete_de_cierre:generar_paquete_de_cierre",
+        filtros_usados=("cierre",),
+        area=AREA_CONTABILIDAD,
+        etiqueta_de_cantidad="Archivos",
+    ),
 ]
 
 

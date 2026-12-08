@@ -14,6 +14,7 @@ from reportes.datasets.fechas_laborales import convertir_a_fecha
 from reportes.predefinidos.altas_bajas import TIPO_ALTAS, TIPO_AMBAS, TIPO_BAJAS
 from reportes.predefinidos.auxiliar_cuentas import nombre_de_archivo_de_auxiliar
 from reportes.predefinidos.balanza_comprobacion import nombre_de_archivo_de_balanza
+from reportes.predefinidos.paquete_de_cierre import nombre_de_archivo_del_paquete, ruta_sugerida_del_paquete
 from ui.constantes import FORMATO_DE_FECHA_EN_NOMBRE_DE_ARCHIVO, PATRONES_DE_NOMBRE_SUGERIDO
 
 
@@ -45,11 +46,16 @@ class NombresDeArchivo:
             "provision_aguinaldo_vacaciones": self._nombre_sugerido_provision,
             "balanza_comprobacion": self._nombre_sugerido_balanza,
             "auxiliar_cuentas": self._nombre_sugerido_auxiliar,
+            "paquete_de_cierre": self._nombre_sugerido_cierre,
         }
 
     def _nombre_sugerido_balanza(self):
         """'Balanza de Comprobacion 10-2026.xlsx', el mismo nombre que usa CONTPAQi."""
         return nombre_de_archivo_de_balanza(*self._periodo_de_balanza_elegido())
+
+    def _nombre_sugerido_cierre(self):
+        """'Paquete de cierre 11-2026.xlsx' (la carpeta la arma _update_default_filename)."""
+        return nombre_de_archivo_del_paquete(*self._periodo_de_cierre_elegido())
 
     def _nombre_sugerido_auxiliar(self):
         """'Auxiliar de bancos 01-10-2026 al 31-10-2026.xlsx'; con una fecha mal escrita, sin fechas."""
@@ -171,10 +177,17 @@ class NombresDeArchivo:
         # Sobrescribe sólo si está vacío o si ya es un nombre sugerido previamente
         if not current_path or self._es_nombre_sugerido(current_path):
             dir_name = os.path.dirname(current_path) if current_path else ""
-            if reemplazar_carpeta or not dir_name:
+            # La carpeta del mes del paquete de cierre no se hereda a los demás reportes.
+            venia_del_cierre = os.path.basename(current_path).startswith("Paquete de cierre ")
+            if reemplazar_carpeta or venia_del_cierre or not dir_name:
                 dir_name = self._carpeta_sugerida_de_salida()
+            ruta = os.path.join(dir_name, sug_name) if dir_name else sug_name
+            # El paquete de cierre va en la carpeta del cliente, dentro de la del mes.
+            if self._reporte_id == "paquete_de_cierre" and self._cierre_carpeta_var.get().strip():
+                ruta = ruta_sugerida_del_paquete(self._cierre_carpeta_var.get().strip(),
+                                                 *self._periodo_de_cierre_elegido())
             self.file_entry.delete(0, tk.END)
-            self.file_entry.insert(0, os.path.join(dir_name, sug_name) if dir_name else sug_name)
+            self.file_entry.insert(0, ruta)
 
     def _select_file(self):
         """Abre el diálogo de guardar archivo, inyectando el nombre dinámico."""

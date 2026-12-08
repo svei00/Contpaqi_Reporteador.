@@ -17,6 +17,7 @@ from ui.constantes import PASO_SERVIDOR, STEPS
 from ui.controles import Controles
 from ui.filtro_auxiliar import FiltroAuxiliar
 from ui.filtro_balanza import FiltroBalanza
+from ui.filtro_cierre import FiltroCierre
 from ui.filtro_cobertura import FiltroCobertura
 from ui.filtro_comparativo import FiltroComparativo
 from ui.filtro_dispersion import FiltroDispersion
@@ -66,6 +67,7 @@ class App(PestanasDeArea,
           FiltroIsn,
           FiltroBalanza,
           FiltroAuxiliar,
+          FiltroCierre,
           CatalogosDePeriodos,
           PasoExportar):
     def __init__(self, root):

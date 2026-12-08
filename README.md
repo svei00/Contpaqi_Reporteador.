@@ -30,8 +30,11 @@ especificación de la iteración actual en
 |---|---|
 | **Balanza de comprobación** | Igual a la de ContpaqI (movimientos o saldo no cero, todos los niveles, cuentas de orden): hoja 1 con su mismo acomodo y hoja 2 con logo. Puede compararla al centavo contra el Excel que exportaste de ContpaqI. |
 | **Auxiliar y conciliación** | Cada movimiento de un rango de cuentas y fechas, con saldo corriente y UUID; solo pólizas afectadas (las sin afectar se recuerdan). Por cada banco agrega una hoja de conciliación: se captura el saldo del estado de cuenta, se marca lo que ya aparece y calcula la diferencia. Con varias cuentas, la primera hoja las ofrece en una lista desplegable: al elegir una cuenta de mayor entran todas sus subcuentas. |
+| **Paquete de cierre** | De una vez, en la carpeta del mes dentro de la del cliente (`11. Noviembre`): balanza del mes anterior, auxiliar de 205-01 de enero a fin de mes, ISN, y lista de raya y obligaciones patronales del mes (una por tipo de periodo), más un índice con enlaces y lo que hay que revisar. Si ya está el Excel de la balanza exportado de ContpaqI, no lo toca: genera la propia aparte y las compara. |
 
 El archivo se llama como el de ContpaqI (`Balanza de Comprobacion MM-AAAA.xlsx`); si ya existe uno que no generó este programa, pregunta antes de reemplazarlo. El auxiliar pregunta antes de pisar una conciliación ya capturada. En las cuentas en moneda extranjera la conciliación se hace en esa moneda.
+
+El paquete de cierre se puede volver a correr: **reemplaza** el ISN, la lista de raya, las obligaciones y el índice, así que lo que se haya capturado a mano en ellos se pierde. Una pieza que falle (por ejemplo, abierta en Excel) no detiene a las demás: queda anotada en el índice.
 
 **Logo de la empresa:** en el paso 2 el botón **Logo...** guarda una copia del PNG/JPG
 para esa empresa (carpeta `datos/logos/`, no se versiona). Sale arriba a la
@@ -80,7 +83,7 @@ python app\main.py
 
 La ventana tiene dos pestañas, **Nómina** y **Contabilidad**. El servidor es común; cada pestaña
 lista las bases de su sistema y recuerda su propia empresa. En Contabilidad no hay departamentos:
-la balanza pide ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar; el auxiliar pide la cuenta de mayor y la cuenta (por omisión, todos los bancos) y fechas. Los dos desplegables salen del catálogo; para un rango de cuentas de varios grupos se usa la consola.
+la balanza pide ejercicio, periodo y, si quieres, el Excel de ContpaqI para comparar; el auxiliar pide la cuenta de mayor y la cuenta (por omisión, todos los bancos) y fechas. Los dos desplegables salen del catálogo; para un rango de cuentas de varios grupos se usa la consola. El paquete de cierre pide el mes, la empresa de Nóminas que corresponde, la cuenta del auxiliar y la carpeta del cliente; recuerda los tres últimos.
 
 1. **Servidor** — la app recuerda el último servidor, modo y usuario. Si la
    contraseña está guardada se conecta sola al abrir. "⚡ Auto-Buscar" prueba
@@ -115,7 +118,13 @@ El auxiliar admite además `--cuenta-inicial`, `--cuenta-final` (sin ellas salen
 
 Opciones: `--empresa <base>` (por omisión la última de Contabilidad), `--comparar <excel de ContpaqI>`
 y `--reemplazar`. Códigos de salida: 0 bien, 1 error, 2 argumentos mal escritos, 3 generada pero con
-avisos (no coincide o no cuadra).
+avisos (no coincide, no cuadra o hay algo que revisar).
+
+```powershell
+python app\consola.py cierre --periodo 11
+```
+
+El cierre toma de lo que se usó en la ventana la carpeta del cliente (`--salida`), la empresa de Nóminas (`--nomina`) y la cuenta (`--cuenta`); el ejercicio es el del último mes con ese número que ya empezó.
 
 ## Si un reporte dice que falta una tabla o columna
 
