@@ -133,6 +133,9 @@ def test_periodo_sugerido_y_etiquetas():
     assert periodo_sugerido(periodos, datetime.date(2026, 12, 3)) == 2
     assert periodo_sugerido(periodos, datetime.date(2026, 1, 1)) == 1   # todos futuros: el primero
     assert periodo_sugerido(periodos.iloc[0:0]) is None
+    # El periodo en curso todavía sin calcular no se propone.
+    calculados = periodos.assign(ConMovimientos=periodos["IdPeriodo"] == 1)
+    assert periodo_sugerido(calculados, datetime.date(2026, 12, 3)) == 1
 
 
 def test_limites_del_mes():

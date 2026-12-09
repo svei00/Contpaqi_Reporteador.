@@ -106,6 +106,9 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 
 ## Tropiezos que conviene recordar
 
+- Los reportes pueden pasar todas las pruebas y fallar al primer clic: en una empresa nueva la ventana
+  elegía «Periodo Extraordinario» (vacío) y proponía el periodo en curso, todavía sin calcular. Solo se vio
+  al generar los diez desde la ventana contra el servidor (8 de diciembre de 2026).
 - **El IMSS se contaba dos veces** (corregido el 7 de diciembre de 2026). «I.M.S.S.» e «I.M.S.S. empresa»
   ya son la suma de otros conceptos que Nóminas marca «en especie» (`nom10004.especie`). La lista de
   raya, la dispersión, el comparativo y el acumulado daban un neto menor a quien tiene cuota obrera, y

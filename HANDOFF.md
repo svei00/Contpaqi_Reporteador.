@@ -140,8 +140,10 @@ de CFDI sin póliza, cuentas de baja y `nom10043.Estado` 0 y 4.
   papel. Solo se ha probado con un tipo de periodo (semanal).
 - El ISN por fecha de pago da por hecho que la empresa tributa en Jalisco (`ENTIDAD_DEL_ISN`); en una
   empresa de otro estado marcaría a todos. No separa la base por estado.
-- Desde la ventana nueva solo se corrió contra el servidor el reporte de trabajadores; los otros
-  nueve de nómina solo tienen pruebas automáticas. Falta probar el doble clic en `Reporteador.vbs`.
+- El 2026-12-08 se generaron desde la ventana, contra el servidor, los diez reportes de nómina y se abrió la
+  app con `Reporteador.vbs`. Los totales coinciden entre lista de raya, dispersión, acumulado y obligaciones;
+  no se compararon uno por uno contra CONTPAQi.
+- La selección de departamentos se recuerda por empresa: la bitácora avisa cuando recorta un reporte.
 - Layout de dispersión **Bancomer/BBVA**: se necesita el manual o archivo de Net Cash.
 - Antes de hacer público el repositorio: purgar el historial (Fase 7).
 

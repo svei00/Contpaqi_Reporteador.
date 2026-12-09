@@ -166,3 +166,11 @@ def test_consulta_deduce_tipo_y_ejercicio_del_periodo(monkeypatch):
 def test_consulta_sin_tipo_ni_periodo_pide_el_dato(monkeypatch):
     with pytest.raises(ValueError, match="tipo de periodo"):
         modulo_cobertura.resolver_periodos_de_cobertura_con_conexion(None, None, {"cobertura": "rango"})
+
+
+def test_sin_memoria_se_propone_el_tipo_con_mas_periodos():
+    from reportes.catalogos_nomina import posicion_del_tipo_por_omision
+
+    tipos = pd.DataFrame({"Id": [1, 2], "Nombre": ["Periodo Extraordinario", "Quincenal"], "Periodos": [0, 48]})
+    assert posicion_del_tipo_por_omision(tipos) == 1
+    assert posicion_del_tipo_por_omision(tipos.drop(columns=["Periodos"])) == 0

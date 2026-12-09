@@ -76,12 +76,13 @@ class CatalogosDePeriodos:
                 getattr(self, panel.restaurar_memoria)(servidor, base_de_datos)
 
     def _posicion_del_tipo_recordado(self, servidor, base_de_datos):
-        """Posición en el combo del último tipo de periodo usado en ESTA empresa (0 si no hay o ya no existe)."""
+        """Posición en el combo del último tipo de periodo usado en ESTA empresa; si no hay o ya no existe,
+        la del tipo con más periodos."""
         recordado = perfiles.obtener_memoria_empresa(servidor, base_de_datos).get("ultimo_tipo_periodo")
         for posicion, id_tipo in enumerate(self._tipos_periodo["Id"]):
             if str(self._id_para_json(id_tipo)) == str(recordado):
                 return posicion
-        return 0
+        return catalogos_nomina.posicion_del_tipo_por_omision(self._tipos_periodo)
 
     # ---- lista de raya: tipo -> ejercicio -> periodo ----
     def _id_tipo_periodo_elegido(self):

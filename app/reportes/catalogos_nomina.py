@@ -51,9 +51,29 @@ def consultar_departamentos(conexion, esquema: EsquemaNominas) -> pd.DataFrame:
 # TIPOS DE PERIODO, EJERCICIOS Y PERIODOS
 # ──────────────────────────────────────────────
 def listar_tipos_periodo(datos: DatosConexion, base_de_datos: str) -> pd.DataFrame:
-    """DataFrame ['Id', 'Nombre'] (Semanal, Quincenal...). Si no hay nombre: 'Tipo <id>'."""
+    """DataFrame ['Id', 'Nombre', 'Periodos'] (Semanal, Quincenal...). Si no hay nombre: 'Tipo <id>'.
+
+    'Periodos' es cuántos periodos tiene dados de alta cada tipo (para proponer el de uso diario).
+    """
     with _conexion_con_esquema(datos, base_de_datos) as (conexion, esquema):
-        return consultar_tipos_periodo(conexion, esquema)
+        tipos = consultar_tipos_periodo(conexion, esquema)
+        columna = esquema.sql_columna("periodos", "id_tipo_periodo", "P")
+        conteo = ejecutar_consulta(conexion, f"SELECT {columna} AS Id, COUNT(*) AS Periodos "
+                                             f"FROM {esquema.sql_tabla('periodos')} P GROUP BY {columna}")
+    cuantos = dict(zip(conteo["Id"], conteo["Periodos"]))
+    tipos["Periodos"] = [int(cuantos.get(i, 0)) for i in tipos["Id"]]
+    return tipos
+
+
+def posicion_del_tipo_por_omision(tipos: pd.DataFrame) -> int:
+    """El tipo con más periodos: el semanal o quincenal de siempre.
+
+    No sirve el primero de la lista: suele ser "Periodo Extraordinario", que puede estar vacío y
+    dejaría a los reportes sin ejercicio que elegir.
+    """
+    if "Periodos" not in tipos.columns or tipos.empty:
+        return 0
+    return max(range(len(tipos)), key=lambda posicion: tipos["Periodos"].iloc[posicion])
 
 
 def consultar_tipos_periodo(conexion, esquema: EsquemaNominas) -> pd.DataFrame:
@@ -110,9 +130,24 @@ def normalizar_periodos(periodos: pd.DataFrame) -> pd.DataFrame:
 def listar_periodos(datos: DatosConexion, base_de_datos: str, id_tipo_periodo: int,
                     ejercicio: int) -> pd.DataFrame:
     """Periodos del tipo y año, por número. Columnas: IdPeriodo, IdTipoPeriodo, Numero,
-    Ejercicio, Mes, FechaInicio, FechaFin, Etiqueta."""
+    Ejercicio, Mes, FechaInicio, FechaFin, Etiqueta y ConMovimientos (ya tiene nómina calculada)."""
     with _conexion_con_esquema(datos, base_de_datos) as (conexion, esquema):
-        return consultar_periodos(conexion, esquema, id_tipo_periodo, ejercicio)
+        periodos = consultar_periodos(conexion, esquema, id_tipo_periodo, ejercicio)
+        calculados = _consultar_periodos_con_movimientos(conexion, esquema)
+    periodos["ConMovimientos"] = periodos["IdPeriodo"].isin(calculados)
+    return periodos
+
+
+def _consultar_periodos_con_movimientos(conexion, esquema: EsquemaNominas) -> set:
+    """Ids de periodo con algún importe, en la tabla histórica o en la del periodo abierto."""
+    calculados = set()
+    for tabla in ("movimientos_historicos", "movimientos_actuales"):
+        if esquema.tabla_opcional(tabla) is None:
+            continue
+        sql = (f"SELECT DISTINCT {esquema.sql_columna(tabla, 'id_periodo', 'M')} AS IdPeriodo "
+               f"FROM {esquema.sql_tabla(tabla)} M WHERE {esquema.sql_columna(tabla, 'importe', 'M')} <> 0")
+        calculados.update(ejecutar_consulta(conexion, sql)["IdPeriodo"])
+    return calculados
 
 
 def consultar_periodos(conexion, esquema: EsquemaNominas, id_tipo_periodo: int, ejercicio: int) -> pd.DataFrame:
@@ -125,9 +160,11 @@ def consultar_periodos(conexion, esquema: EsquemaNominas, id_tipo_periodo: int, 
 
 
 def periodo_sugerido(periodos: pd.DataFrame, hoy: datetime.date | None = None) -> int | None:
-    """IdPeriodo del último periodo cuya fecha de inicio ya llegó (<= hoy).
+    """IdPeriodo del último periodo cuya fecha de inicio ya llegó (<= hoy) y que ya tiene nómina.
 
-    Si todos son futuros, el primero; si no hay periodos, None.
+    El periodo en curso suele estar sin calcular: proponerlo deja los reportes vacíos. Si ninguno
+    tiene movimientos (o no se sabe), el último que ya inició. Si todos son futuros, el primero;
+    si no hay periodos, None.
     """
     if periodos.empty:
         return None
@@ -135,6 +172,8 @@ def periodo_sugerido(periodos: pd.DataFrame, hoy: datetime.date | None = None) -
     ya_iniciados = periodos[pd.to_datetime(periodos["FechaInicio"]) <= hoy_ts]
     if ya_iniciados.empty:
         return int(periodos.iloc[0]["IdPeriodo"])
+    if "ConMovimientos" in ya_iniciados.columns and ya_iniciados["ConMovimientos"].any():
+        ya_iniciados = ya_iniciados[ya_iniciados["ConMovimientos"]]
     ultimo = ya_iniciados.sort_values("FechaInicio").iloc[-1]
     return int(ultimo["IdPeriodo"])
 

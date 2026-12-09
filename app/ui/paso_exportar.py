@@ -36,6 +36,7 @@ class PasoExportar:
             messagebox.showwarning("Falta un dato", str(problema))
             return
 
+        self._avisar_del_filtro_de_departamentos(ids_departamento)
         reporte = obtener_reporte(self._reporte_id)
         generador = reporte.obtener_generador()
         datos = self._construir_datos_conexion()
@@ -87,6 +88,14 @@ class PasoExportar:
         """Ids de los departamentos seleccionados en la lista; None = sin filtro (todos)."""
         posiciones = self.dept_listbox.curselection()
         return [self._id_para_json(self._dept_ids[i]) for i in posiciones] if posiciones else None
+
+    def _avisar_del_filtro_de_departamentos(self, ids_departamento):
+        """La selección se recuerda de la vez anterior: que no recorte cifras sin que se note."""
+        if not ids_departamento or len(ids_departamento) == len(self._dept_ids):
+            return
+        nombres = [self.dept_listbox.get(i).split("│")[-1].strip() for i in self.dept_listbox.curselection()]
+        self._log(f"OJO: solo se incluyen los departamentos {', '.join(nombres)}. "
+                  "Para incluir a todos, quita la selección en el Paso 3.", "warning")
 
     def _armar_opciones(self, ids_departamento):
         """
