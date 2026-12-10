@@ -106,6 +106,8 @@ Bitácora del proyecto: qué se hizo, en qué orden y por qué. Lo que falta est
 
 ## Tropiezos que conviene recordar
 
+- Los globos de ayuda de las tarjetas de reportes se quedaban pegados: Tkinter no siempre avisa que el
+  mouse salió. Ahora el globo se quita al hacer clic y un vigilante lo cierra si el puntero ya no está encima.
 - Los reportes pueden pasar todas las pruebas y fallar al primer clic: en una empresa nueva la ventana
   elegía «Periodo Extraordinario» (vacío) y proponía el periodo en curso, todavía sin calcular. Solo se vio
   al generar los diez desde la ventana contra el servidor (8 de diciembre de 2026).

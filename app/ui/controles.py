@@ -15,21 +15,43 @@ class Controles:
         """Globo de ayuda mínimo: Tkinter no trae tooltips, así que se crea uno al pasar el mouse."""
         globo = {"ventana": None}
 
+        def ocultar(evento=None):
+            if globo["ventana"] is not None:
+                globo["ventana"].destroy()
+                globo["ventana"] = None
+
+        def puntero_sigue_encima() -> bool:
+            """True si el mouse está sobre el widget (o sobre algo dentro de él)."""
+            try:
+                encima = widget.winfo_containing(*widget.winfo_pointerxy())
+            except (tk.TclError, KeyError):
+                return False
+            return encima is not None and str(encima).startswith(str(widget))
+
+        def vigilar():
+            """Tkinter a veces no avisa que el mouse salió (al hacer clic, al cambiar el panel, al
+            reaparecer el globo bajo el puntero); sin esto el globo se quedaba pegado en pantalla."""
+            if globo["ventana"] is None:
+                return
+            if not widget.winfo_exists() or not widget.winfo_viewable() or not puntero_sigue_encima():
+                ocultar()
+                return
+            widget.after(150, vigilar)
+
         def mostrar(evento):
+            ocultar()  # uno solo a la vez: un globo olvidado ya no se podría cerrar
             ventana = tk.Toplevel(widget)
             ventana.wm_overrideredirect(True)
             ventana.wm_geometry(f"+{evento.x_root + 12}+{evento.y_root + 12}")
             tk.Label(ventana, text=texto, bg=C["card"], fg=C["text"], font=("Segoe UI", 8), relief="solid", bd=1, padx=6, pady=3,
                      wraplength=wraplength, justify="left").pack()
             globo["ventana"] = ventana
+            widget.after(150, vigilar)
 
-        def ocultar(evento):
-            if globo["ventana"] is not None:
-                globo["ventana"].destroy()
-                globo["ventana"] = None
-
-        widget.bind("<Enter>", mostrar)
-        widget.bind("<Leave>", ocultar)
+        widget.bind("<Enter>", mostrar, add="+")
+        # Salir, hacer clic y ocultarse o destruirse el widget: en todos esos casos el globo se va.
+        for secuencia in ("<Leave>", "<ButtonPress>", "<Unmap>", "<Destroy>"):
+            widget.bind(secuencia, ocultar, add="+")
 
     def _mk_btn(self, parent, text, command, kind="primary"):
         """Fábrica para crear botones consistentes."""
